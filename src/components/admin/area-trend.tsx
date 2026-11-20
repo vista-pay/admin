@@ -82,10 +82,14 @@ export function AreaTrend({
   useEffect(() => {
     const node = wrap.current;
     if (!node) return;
+    // The trend commonly mounts before its request has completed. In that
+    // first render the empty state has no measured wrapper; re-run when the
+    // first series arrives or width remains zero and the SVG never mounts.
+    setWidth(node.getBoundingClientRect().width);
     const observer = new ResizeObserver(([entry]) => setWidth(entry.contentRect.width));
     observer.observe(node);
     return () => observer.disconnect();
-  }, []);
+  }, [data.length]);
 
   const pad = { top: 10, right: 10, bottom: 22, left: 54 };
   const innerW = Math.max(0, width - pad.left - pad.right);
