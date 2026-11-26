@@ -40,6 +40,7 @@ type SubscriberRow = {
   createdAt: string;
   memberCount: number;
   ajoGroupCount: number;
+  held: boolean;
   subscription: {
     id: string;
     status: string;
@@ -78,6 +79,9 @@ const STATUS_TONES: Record<string, string> = {
   PAST_DUE: "bg-amber-50 text-amber-800",
   GRACE: "bg-amber-50 text-amber-800",
 };
+
+const subscriptionStatus = (row: SubscriberRow) =>
+  row.held ? "BLOCKED" : row.subscription?.status;
 
 export default function CommunitySubscriptionsPage() {
   const [listing, setListing] = useState<Listing | null>(null);
@@ -305,8 +309,8 @@ export default function CommunitySubscriptionsPage() {
                 </td>
                 <td className="px-4 py-3">
                   {row.subscription ? (
-                    <span className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${STATUS_TONES[row.subscription.status] ?? "bg-slate-100 text-slate-600"}`}>
-                      {row.subscription.status}
+                    <span className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${row.held ? "bg-red-50 text-red-700" : STATUS_TONES[row.subscription.status] ?? "bg-slate-100 text-slate-600"}`}>
+                      {subscriptionStatus(row)}
                       {row.subscription.cancelAtPeriodEnd && " · ending"}
                     </span>
                   ) : (
@@ -372,8 +376,8 @@ export default function CommunitySubscriptionsPage() {
                 <div className="flex items-center gap-2">
                   <h2 className="truncate text-base font-black">{viewing.name}</h2>
                   {viewing.subscription ? (
-                    <span className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold ${STATUS_TONES[viewing.subscription.status] ?? "bg-slate-100 text-slate-600"}`}>
-                      {viewing.subscription.status}
+                    <span className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold ${viewing.held ? "bg-red-50 text-red-700" : STATUS_TONES[viewing.subscription.status] ?? "bg-slate-100 text-slate-600"}`}>
+                      {subscriptionStatus(viewing)}
                     </span>
                   ) : (
                     <span className="shrink-0 rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-bold text-amber-800">NO PLAN</span>
