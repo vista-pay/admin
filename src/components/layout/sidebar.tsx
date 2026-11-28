@@ -69,6 +69,7 @@ const NAV: NavGroup[] = [
     { label: "Subscriptions & billing", href: "/subscriptions", icon: "₦", children: [
       { label: "Plans", href: "/community-plans" },
       { label: "Subscribers", href: "/community-subscriptions" },
+      { label: "Enterprise accounts", href: "/enterprise-accounts" },
       { label: "Revenue", href: "/subscription-revenue" },
     ] },
     { label: "Support requests", href: "/support", icon: "◎" },

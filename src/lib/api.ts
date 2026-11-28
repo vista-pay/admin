@@ -1080,6 +1080,23 @@ export const adminApi = {
    */
   enterpriseEnquiries: () =>
     apiFetch<unknown>("/admin/communities/subscriptions/enterprise-enquiries"),
+  configureEnterpriseAccount: (id: string, body: {
+    quotedPrice?: string;
+    currencyCode?: string;
+    billingPeriod?: string;
+    expectedMembers?: number;
+    maxMembers?: number;
+    maxStaffSeats?: number;
+    maxAjoGroups?: number;
+    capabilities?: string[];
+    commercialNotes?: string;
+    status?: string;
+    activate?: boolean;
+    reason: string;
+  }) => apiFetch<unknown>(`/admin/communities/subscriptions/enterprise-accounts/${id}`, {
+    method: "PATCH",
+    body: JSON.stringify(body),
+  }),
   /**
    * Enterprise enquiries are ordinary support tickets, so the thread, the
    * reply and the status change all go through the support desk rather than

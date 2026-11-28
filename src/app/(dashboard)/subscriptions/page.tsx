@@ -44,12 +44,13 @@ type Revenue = {
 
 type EnterpriseEnquiry = {
   id: string;
-  reference: string;
-  subject: string;
-  description?: string;
+  ticketReference: string | null;
   status: string;
   createdAt: string;
-  user: { email: string; profile: { firstName: string; lastName: string } | null } | null;
+  expectedMembers: number | null;
+  quotedPrice: string | null;
+  currencyCode: string;
+  community: { name: string; email: string };
 };
 
 type TicketDetail = {
@@ -78,7 +79,6 @@ export default function SubscriptionsHubPage() {
   const [listing, setListing] = useState<Listing | null>(null);
   const [revenue, setRevenue] = useState<Revenue | null>(null);
   const [enquiries, setEnquiries] = useState<EnterpriseEnquiry[]>([]);
-  const [openEnquiry, setOpenEnquiry] = useState<string | null>(null);
   const [error, setError] = useState("");
 
   // Three sections, three permissions — a failure on one (an admin without
@@ -267,8 +267,8 @@ export default function SubscriptionsHubPage() {
             <div>
               <h2 className="text-sm font-bold">Enterprise enquiries</h2>
               <p className="mt-0.5 text-xs text-slate-500">
-                Enterprise carries no published price — communities press &ldquo;Contact support&rdquo;
-                on their billing page and the request lands here as a support ticket.
+                Enterprise pricing, capacity and delivery services are agreed individually. Open the
+                Enterprise workspace to scope, quote and activate each account.
               </p>
             </div>
             {enquiries.length > 0 && (
@@ -293,20 +293,12 @@ export default function SubscriptionsHubPage() {
                 </thead>
                 <tbody>
                   {enquiries.map((enquiry) => (
-                    <tr
-                      key={enquiry.id}
-                      onClick={() => setOpenEnquiry(enquiry.reference)}
-                      className="cursor-pointer border-t border-slate-100 hover:bg-slate-50"
-                    >
+                    <tr key={enquiry.id} className="border-t border-slate-100 hover:bg-slate-50">
                       <td className="p-3">
-                        <p className="font-semibold text-slate-900">{enquiry.subject}</p>
-                        <p className="font-mono text-[10px] text-slate-400">{enquiry.reference}</p>
+                        <p className="font-semibold text-slate-900">{enquiry.community.name}</p>
+                        <p className="font-mono text-[10px] text-slate-400">{enquiry.ticketReference ?? "No ticket"}</p>
                       </td>
-                      <td className="p-3 text-slate-600">
-                        {enquiry.user?.profile
-                          ? `${enquiry.user.profile.firstName} ${enquiry.user.profile.lastName}`.trim()
-                          : (enquiry.user?.email ?? "—")}
-                      </td>
+                      <td className="p-3 text-slate-600">{enquiry.expectedMembers ? `${enquiry.expectedMembers.toLocaleString()} members` : enquiry.community.email}</td>
                       <td className="p-3 tabular-nums text-slate-500">
                         {new Date(enquiry.createdAt).toLocaleDateString("en-NG", {
                           day: "numeric",
@@ -315,11 +307,11 @@ export default function SubscriptionsHubPage() {
                         })}
                       </td>
                       <td className="p-3">
-                        <Badge variant={enquiry.status === "RESOLVED" || enquiry.status === "CLOSED" ? "success" : "warning"}>
+                        <Badge variant={enquiry.status === "ACTIVE" ? "success" : "warning"}>
                           {enquiry.status.toLowerCase().replace(/_/g, " ")}
                         </Badge>
                       </td>
-                      <td className="p-3 text-right text-xs font-bold text-[#012A9D]">Open →</td>
+                      <td className="p-3 text-right text-xs font-bold text-[#012A9D]"><Link href="/enterprise-accounts">Open setup →</Link></td>
                     </tr>
                   ))}
                 </tbody>
@@ -329,18 +321,6 @@ export default function SubscriptionsHubPage() {
         </section>
       </main>
 
-      {openEnquiry && (
-        <EnquiryDrawer
-          reference={openEnquiry}
-          onClose={() => setOpenEnquiry(null)}
-          onChanged={() => {
-            adminApi
-              .enterpriseEnquiries()
-              .then((r) => setEnquiries((r.data as EnterpriseEnquiry[]) ?? []))
-              .catch(() => undefined);
-          }}
-        />
-      )}
     </div>
   );
 }
