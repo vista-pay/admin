@@ -19,6 +19,8 @@ type Rule = {
   percentageRate: string;
   minFee: string;
   maxFee?: string | null;
+  /** VAT fraction: 0.075 is 7.5%. */
+  taxRate: string;
   isActive: boolean;
   updatedAt: string;
 };
@@ -44,6 +46,7 @@ type Form = {
   percent: string;
   minFee: string;
   maxFee: string;
+  vatPercent: string;
   isActive: boolean;
   reason: string;
 };
@@ -57,6 +60,7 @@ const BLANK: Form = {
   percent: "0",
   minFee: "0",
   maxFee: "",
+  vatPercent: "0",
   isActive: true,
   reason: "",
 };
@@ -69,6 +73,7 @@ const FALLBACK_TYPES = [
   "PAYMENT_LINK",
   "INTERNATIONAL_TRANSFER",
   "MERCHANT_SETTLEMENT",
+  "ACCOUNT_MAINTENANCE",
 ];
 
 /**
@@ -97,6 +102,7 @@ const MERCHANT_AWARE_TYPES = [
   "WITHDRAWAL",
   "PAYMENT_LINK",
   "MERCHANT_SETTLEMENT",
+  "ACCOUNT_MAINTENANCE",
 ];
 
 /**
@@ -139,14 +145,15 @@ const toRate = (percent: string) => {
 /** What the rule charges, said the way it is actually computed. */
 function ruleText(rule: Rule) {
   const money = (amount: string | number) => formatCurrency(amount, rule.currencyCode);
-  if (rule.feeType === "FLAT") return `${money(rule.flatAmount)} flat`;
+  if (rule.feeType === "FLAT") return `${money(rule.flatAmount)} flat${Number(rule.taxRate) ? ` + ${toPercent(rule.taxRate)}% VAT` : ""}`;
   const percent = `${toPercent(rule.percentageRate)}%`;
   const base = rule.feeType === "HYBRID" ? `${money(rule.flatAmount)} + ${percent}` : percent;
   const caps = [
     Number(rule.minFee) > 0 ? `min ${money(rule.minFee)}` : null,
     rule.maxFee && Number(rule.maxFee) > 0 ? `cap ${money(rule.maxFee)}` : null,
   ].filter(Boolean);
-  return caps.length ? `${base} · ${caps.join(" · ")}` : base;
+  const priced = caps.length ? `${base} · ${caps.join(" · ")}` : base;
+  return `${priced}${Number(rule.taxRate) ? ` + ${toPercent(rule.taxRate)}% VAT` : ""}`;
 }
 
 /** Mirrors FeesAndLimitsService.calculateFee so the preview cannot disagree. */
@@ -158,7 +165,7 @@ function feeOn(amount: number, form: Form) {
   const max = form.maxFee === "" ? null : Number(form.maxFee);
   if (min > fee) fee = min;
   if (max !== null && !Number.isNaN(max) && fee > max) fee = max;
-  return fee;
+  return fee + fee * ((Number(form.vatPercent) || 0) / 100);
 }
 
 /** The ₦10,000 column and the mobile card both want this. */
@@ -170,6 +177,7 @@ const previewOf = (rule: Rule) =>
     percent: toPercent(rule.percentageRate),
     minFee: rule.minFee,
     maxFee: rule.maxFee ?? "",
+    vatPercent: toPercent(rule.taxRate ?? "0"),
   });
 
 const PREVIEW_AMOUNTS = [1000, 10000, 100000, 1000000];
@@ -182,6 +190,7 @@ const AUDITED_FIELDS: Array<[string, string]> = [
   ["percentageRate", "Percentage rate"],
   ["minFee", "Minimum fee"],
   ["maxFee", "Maximum fee"],
+  ["taxRate", "VAT rate"],
   ["isActive", "Status"],
 ];
 
@@ -189,6 +198,7 @@ function auditValue(field: string, value: unknown) {
   if (value === null || value === undefined || value === "") return "—";
   if (field === "audience") return AUDIENCE_LABEL[value as Audience] ?? String(value);
   if (field === "percentageRate") return `${toPercent(String(value))}%`;
+  if (field === "taxRate") return `${toPercent(String(value))}%`;
   if (field === "isActive") return value ? "Live" : "Paused";
   return String(value);
 }
@@ -271,6 +281,7 @@ export default function FeesPage() {
       percent: toPercent(rule.percentageRate),
       minFee: rule.minFee,
       maxFee: rule.maxFee ?? "",
+      vatPercent: toPercent(rule.taxRate ?? "0"),
       isActive: rule.isActive,
       reason: "",
     });
@@ -296,6 +307,7 @@ export default function FeesPage() {
           percentageRate: toRate(editing.percent),
           minFee: editing.minFee || "0",
           maxFee: editing.maxFee === "" ? undefined : editing.maxFee,
+          taxRate: toRate(editing.vatPercent),
           isActive: editing.isActive,
           reason: editing.reason.trim(),
         }),
@@ -324,6 +336,7 @@ export default function FeesPage() {
           percentageRate: rule.percentageRate,
           minFee: rule.minFee,
           maxFee: rule.maxFee ?? undefined,
+          taxRate: rule.taxRate,
           isActive: !rule.isActive,
           reason: rule.isActive
             ? `${pretty(rule.transactionType)} ${AUDIENCE_LABEL[rule.audience].toLowerCase()} fee paused from the admin console`
@@ -636,7 +649,7 @@ export default function FeesPage() {
                   <AdminSelect
                     value={editing.transactionType}
                     onChange={(event) =>
-                      setEditing({ ...editing, transactionType: event.target.value })
+                      setEditing({ ...editing, transactionType: event.target.value, ...(event.target.value === "ACCOUNT_MAINTENANCE" ? { feeType: "FLAT", flatAmount: editing.flatAmount || "0" } : {}) })
                     }
                     containerClassName="mt-1 w-full"
                   >
@@ -710,6 +723,7 @@ export default function FeesPage() {
                 Fee model
                 <AdminSelect
                   value={editing.feeType}
+                  disabled={editing.transactionType === "ACCOUNT_MAINTENANCE"}
                   onChange={(event) =>
                     setEditing({ ...editing, feeType: event.target.value as Rule["feeType"] })
                   }
@@ -719,6 +733,7 @@ export default function FeesPage() {
                   <option value="PERCENTAGE">Percentage — a share of the amount</option>
                   <option value="HYBRID">Hybrid — a fixed amount plus a share</option>
                 </AdminSelect>
+                {editing.transactionType === "ACCOUNT_MAINTENANCE" && <span className="mt-1 block font-semibold normal-case tracking-normal text-slate-400">Debited at most once per wallet per calendar month. Set Everyone for personal accounts and Merchants for business and community accounts.</span>}
               </label>
 
               {editing.feeType !== "PERCENTAGE" && (
@@ -782,6 +797,15 @@ export default function FeesPage() {
                   onChange={(event) => setEditing({ ...editing, maxFee: event.target.value })}
                   className={field}
                 />
+              </label>
+
+              <label className="text-[11px] font-bold uppercase tracking-wide text-slate-500 sm:col-span-2">
+                VAT on the fee
+                <div className="relative mt-1">
+                  <input type="number" min="0" max="100" step="0.01" value={editing.vatPercent} onChange={(event) => setEditing({ ...editing, vatPercent: event.target.value })} className={`${field} mt-0 pr-8`} />
+                  <span className="pointer-events-none absolute inset-y-0 right-3 flex items-center text-sm font-bold text-slate-400">%</span>
+                </div>
+                <span className="mt-1 block font-semibold normal-case tracking-normal text-slate-400">Added transparently on top of the configured fee.</span>
               </label>
             </div>
 
@@ -967,14 +991,6 @@ const AJO_EVENTS = {
     application: "DEDUCTED_FROM_AMOUNT",
     calculationBase: "PAYOUT_AMOUNT",
   },
-  maintenance: {
-    code: "AJO_ACCOUNT_MAINTENANCE_FEE",
-    label: "Account maintenance",
-    description: "Charged once per member when they make their first contribution in a new Ajo cycle.",
-    payer: "MEMBER",
-    application: "ADDED_ON_TOP",
-    calculationBase: "CONTRIBUTION_AMOUNT",
-  },
 } as const;
 
 function AjoFeeRules() {
@@ -994,12 +1010,11 @@ function AjoFeeRules() {
 
   const load = useCallback(async () => {
     try {
-      const [contribution, payout, maintenance] = await Promise.all([
+      const [contribution, payout] = await Promise.all([
         apiFetch<AjoPricingRule[]>(`/platform/fee-rules?code=${AJO_EVENTS.contribution.code}`),
         apiFetch<AjoPricingRule[]>(`/platform/fee-rules?code=${AJO_EVENTS.payout.code}`),
-        apiFetch<AjoPricingRule[]>(`/platform/fee-rules?code=${AJO_EVENTS.maintenance.code}`),
       ]);
-      setRules([...(contribution.data ?? []), ...(payout.data ?? []), ...(maintenance.data ?? [])]);
+      setRules([...(contribution.data ?? []), ...(payout.data ?? [])]);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Could not load Ajo pricing");
     }
@@ -1039,16 +1054,17 @@ function AjoFeeRules() {
     if (reason.trim().length < 5) { setError("Add a reason of at least 5 characters."); return; }
     setBusy(true); setError("");
     const selected = AJO_EVENTS[event];
+    if (!selected) {
+      setBusy(false);
+      setError("Account maintenance is now configured as a monthly rule in the main fee table above.");
+      return;
+    }
     try {
       await apiFetch("/platform/fee-rules", {
         method: "POST",
         body: JSON.stringify({
           code: selected.code,
-          name: event === "contribution"
-            ? "Rendi Ajo contribution fee"
-            : event === "payout"
-              ? "Rendi Ajo payout fee"
-              : "Rendi Ajo account maintenance fee",
+          name: event === "contribution" ? "Rendi Ajo contribution fee" : "Rendi Ajo payout fee",
           description: selected.description,
           model,
           payer: selected.payer,
