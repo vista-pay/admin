@@ -93,7 +93,7 @@ export function CommunityStatusActions({
   const [action, setAction] = useState<Action | null>(null);
   const [note, setNote] = useState("");
   const [legalName, setLegalName] = useState("");
-  const [documentType, setDocumentType] = useState(DOCUMENTS[0]);
+  const [documentTypes, setDocumentTypes] = useState<string[]>([DOCUMENTS[0]]);
   const [busy, setBusy] = useState(false);
 
   // Every decision but "approve" and "request document" needs a written
@@ -140,7 +140,7 @@ export function CommunityStatusActions({
       else if (action === "reactivate") await adminApi.reactivateCommunity(community.id, reason);
       else if (action === "verify-basic") await adminApi.setCommunityVerificationLevel(community.id, { level: "BASIC", reason });
       else if (action === "verify-full") await adminApi.setCommunityVerificationLevel(community.id, { level: "FULL", reason, ...(legalName.trim() ? { legalName: legalName.trim() } : {}) });
-      else if (action === "request") await adminApi.requestCommunityDocument(community.id, { documentType, note: reason || undefined });
+      else if (action === "request") await adminApi.requestCommunityDocument(community.id, { documentTypes, note: reason || undefined });
       else await adminApi.reviewCommunity(community.id, { approve: action === "approve", reason: reason || undefined, organizerFeesEnabled: false });
       onDone(DONE[action]);
     } catch (e) {
@@ -234,9 +234,24 @@ export function CommunityStatusActions({
                 </p>
               )}
               {action === "request" && (
-                <AdminSelect aria-label="Document required" value={documentType} onChange={(e) => setDocumentType(e.target.value)} containerClassName="mt-4 w-full">
-                  {DOCUMENTS.map((d) => <option key={d}>{d}</option>)}
-                </AdminSelect>
+                <fieldset className="mt-4">
+                  <legend className="text-xs font-bold uppercase tracking-wide text-slate-500">Documents required</legend>
+                  <div className="mt-2 grid gap-2 sm:grid-cols-2">
+                    {DOCUMENTS.map((document) => (
+                      <label key={document} className="flex items-start gap-2 rounded-xl border border-slate-200 p-3 text-xs text-slate-700">
+                        <input
+                          type="checkbox"
+                          className="mt-0.5"
+                          checked={documentTypes.includes(document)}
+                          onChange={(event) => setDocumentTypes((current) => event.target.checked
+                            ? [...current, document]
+                            : current.filter((value) => value !== document))}
+                        />
+                        {document}
+                      </label>
+                    ))}
+                  </div>
+                </fieldset>
               )}
               {action === "verify-full" && (
                 <input value={legalName} onChange={(e) => setLegalName(e.target.value)} placeholder="Legal name exactly as the document carries it (optional)" className="mt-4 h-11 w-full rounded-xl border border-slate-300 px-3 text-sm outline-none focus:border-blue-500" />
@@ -254,7 +269,7 @@ export function CommunityStatusActions({
               <div className="mt-5 flex justify-end gap-2">
                 <button onClick={close} className="h-11 rounded-xl border border-slate-300 px-4 text-sm font-bold">Cancel</button>
                 <button
-                  disabled={busy || (needsReason && note.trim().length < minReason)}
+                  disabled={busy || (action === "request" && documentTypes.length === 0) || (needsReason && note.trim().length < minReason)}
                   onClick={submit}
                   className={`h-11 rounded-xl px-5 text-sm font-bold text-white transition disabled:opacity-40 ${action === "reject" || action === "suspend" ? "bg-red-600 hover:bg-red-700" : action === "reactivate" ? "bg-emerald-600 hover:bg-emerald-700" : "bg-blue-600 hover:bg-blue-700"}`}
                 >

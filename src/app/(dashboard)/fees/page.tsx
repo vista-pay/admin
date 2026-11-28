@@ -944,6 +944,8 @@ type AjoPricingRule = {
   percentageRate: string;
   minFee: string | null;
   maxFee: string | null;
+  taxRate: string;
+  taxInclusive: boolean;
   status: string;
   effectiveFrom: string;
 };
@@ -965,6 +967,14 @@ const AJO_EVENTS = {
     application: "DEDUCTED_FROM_AMOUNT",
     calculationBase: "PAYOUT_AMOUNT",
   },
+  maintenance: {
+    code: "AJO_ACCOUNT_MAINTENANCE_FEE",
+    label: "Account maintenance",
+    description: "Charged once per member when they make their first contribution in a new Ajo cycle.",
+    payer: "MEMBER",
+    application: "ADDED_ON_TOP",
+    calculationBase: "CONTRIBUTION_AMOUNT",
+  },
 } as const;
 
 function AjoFeeRules() {
@@ -975,6 +985,7 @@ function AjoFeeRules() {
   const [percent, setPercent] = useState("0.5");
   const [minFee, setMinFee] = useState("0");
   const [maxFee, setMaxFee] = useState("500");
+  const [vatPercent, setVatPercent] = useState("0");
   const [reason, setReason] = useState("");
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -983,11 +994,12 @@ function AjoFeeRules() {
 
   const load = useCallback(async () => {
     try {
-      const [contribution, payout] = await Promise.all([
+      const [contribution, payout, maintenance] = await Promise.all([
         apiFetch<AjoPricingRule[]>(`/platform/fee-rules?code=${AJO_EVENTS.contribution.code}`),
         apiFetch<AjoPricingRule[]>(`/platform/fee-rules?code=${AJO_EVENTS.payout.code}`),
+        apiFetch<AjoPricingRule[]>(`/platform/fee-rules?code=${AJO_EVENTS.maintenance.code}`),
       ]);
-      setRules([...(contribution.data ?? []), ...(payout.data ?? [])]);
+      setRules([...(contribution.data ?? []), ...(payout.data ?? []), ...(maintenance.data ?? [])]);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Could not load Ajo pricing");
     }
@@ -1004,7 +1016,23 @@ function AjoFeeRules() {
     if (!rule || rule.status !== "ACTIVE") return "No live charge";
     const base = 10000;
     const raw = rule.model === "FIXED" ? Number(rule.flatAmount) : rule.model === "PERCENTAGE" ? base * Number(rule.percentageRate) : Number(rule.flatAmount) + base * Number(rule.percentageRate);
-    return `${formatCurrency(Math.min(rule.maxFee ? Number(rule.maxFee) : raw, Math.max(rule.minFee ? Number(rule.minFee) : 0, raw)), "NGN")} on ₦10,000`;
+    const fee = Math.min(rule.maxFee ? Number(rule.maxFee) : raw, Math.max(rule.minFee ? Number(rule.minFee) : 0, raw));
+    const vat = rule.taxInclusive ? 0 : fee * Number(rule.taxRate || 0);
+    return `${formatCurrency(fee + vat, "NGN")} on ₦10,000${Number(rule.taxRate || 0) ? ` (includes ${toPercent(rule.taxRate)}% VAT)` : ""}`;
+  };
+
+  const openEditor = (key: keyof typeof AJO_EVENTS) => {
+    const rule = latest(AJO_EVENTS[key].code);
+    setEvent(key);
+    if (rule) {
+      setModel(rule.model);
+      setFlatAmount(rule.flatAmount);
+      setPercent(toPercent(rule.percentageRate));
+      setMinFee(rule.minFee ?? "0");
+      setMaxFee(rule.maxFee ?? "");
+      setVatPercent(toPercent(rule.taxRate ?? "0"));
+    }
+    setOpen(true);
   };
 
   const publish = async () => {
@@ -1016,7 +1044,11 @@ function AjoFeeRules() {
         method: "POST",
         body: JSON.stringify({
           code: selected.code,
-          name: event === "contribution" ? "Rendi Ajo contribution fee" : "Rendi Ajo payout fee",
+          name: event === "contribution"
+            ? "Rendi Ajo contribution fee"
+            : event === "payout"
+              ? "Rendi Ajo payout fee"
+              : "Rendi Ajo account maintenance fee",
           description: selected.description,
           model,
           payer: selected.payer,
@@ -1027,6 +1059,8 @@ function AjoFeeRules() {
           percentageRate: model === "FIXED" ? "0" : toRate(percent),
           minFee: minFee || undefined,
           maxFee: maxFee || undefined,
+          taxRate: toRate(vatPercent),
+          taxInclusive: false,
           currencyCode: "NGN",
           countryCode: "NGA",
           productScope: "AJO",
@@ -1045,18 +1079,18 @@ function AjoFeeRules() {
     <section className="mt-6 rounded-2xl border border-blue-200 bg-blue-50/40 p-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div><h2 className="font-black text-slate-950">Ajo contribution &amp; payout fees</h2><p className="mt-1 max-w-2xl text-sm leading-6 text-slate-600">Choose where Rendi earns the fee: on every contribution, on every payout, or configure both. These rules are read directly by the Ajo checkout and payout ledger.</p></div>
-        <button onClick={() => setOpen(true)} className="h-10 rounded-xl bg-blue-600 px-4 text-sm font-bold text-white">Configure Ajo fee</button>
+        <button onClick={() => openEditor("contribution")} className="h-10 rounded-xl bg-blue-600 px-4 text-sm font-bold text-white">Configure Ajo fee</button>
       </div>
       {error && <p className="mt-3 rounded-lg bg-red-50 p-3 text-sm text-red-700">{error}</p>}
       {notice && <p className="mt-3 rounded-lg bg-emerald-50 p-3 text-sm text-emerald-700">{notice}</p>}
       <div className="mt-4 grid gap-3 md:grid-cols-2">
         {(Object.keys(AJO_EVENTS) as Array<keyof typeof AJO_EVENTS>).map((key) => {
           const definition = AJO_EVENTS[key]; const rule = latest(definition.code);
-          return <article key={key} className="rounded-xl border border-slate-200 bg-white p-4"><div className="flex items-start justify-between gap-3"><div><h3 className="font-bold text-slate-900">{definition.label}</h3><p className="mt-1 text-xs leading-5 text-slate-500">{definition.description}</p></div><span className={`rounded-full px-2 py-1 text-[10px] font-bold ${rule?.status === "ACTIVE" ? "bg-emerald-50 text-emerald-700" : "bg-amber-50 text-amber-700"}`}>{rule?.status?.replaceAll("_", " ") ?? "NOT SET"}</span></div><p className="mt-3 text-sm font-bold text-slate-800">{preview(rule)}</p>{rule && <p className="mt-1 text-[11px] text-slate-400">Version {rule.version} · {pretty(rule.model)}</p>}</article>;
+          return <article key={key} className="rounded-xl border border-slate-200 bg-white p-4"><div className="flex items-start justify-between gap-3"><div><h3 className="font-bold text-slate-900">{definition.label}</h3><p className="mt-1 text-xs leading-5 text-slate-500">{definition.description}</p></div><span className={`rounded-full px-2 py-1 text-[10px] font-bold ${rule?.status === "ACTIVE" ? "bg-emerald-50 text-emerald-700" : "bg-amber-50 text-amber-700"}`}>{rule?.status?.replaceAll("_", " ") ?? "NOT SET"}</span></div><p className="mt-3 text-sm font-bold text-slate-800">{preview(rule)}</p><div className="mt-2 flex items-center justify-between gap-2">{rule ? <p className="text-[11px] text-slate-400">Version {rule.version} · {pretty(rule.model)}</p> : <span />}<button onClick={() => openEditor(key)} className="text-xs font-bold text-blue-700">{rule ? "Edit rule" : "Set rule"}</button></div></article>;
         })}
       </div>
 
-      {open && <div className="fixed inset-0 z-[90] flex items-end justify-center bg-slate-950/50 sm:items-center sm:p-4" onClick={() => setOpen(false)}><div className="max-h-[92vh] w-full max-w-xl overflow-y-auto rounded-t-2xl bg-white p-6 sm:rounded-2xl" onClick={(e) => e.stopPropagation()}><div className="flex justify-between"><div><h3 className="text-lg font-black">Configure Ajo fee</h3><p className="mt-1 text-xs text-slate-500">The selected event determines who pays and how the fee enters the ledger.</p></div><button onClick={() => setOpen(false)} className="text-2xl text-slate-400">×</button></div><div className="mt-5 grid gap-4 sm:grid-cols-2"><label className="text-xs font-bold text-slate-600 sm:col-span-2">Charge event<select value={event} onChange={(e) => setEvent(e.target.value as keyof typeof AJO_EVENTS)} className="mt-1 h-11 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm"><option value="contribution">Each contribution — added to member payment</option><option value="payout">Each payout — deducted from recipient payout</option></select></label><label className="text-xs font-bold text-slate-600 sm:col-span-2">Fee model<select value={model} onChange={(e) => setModel(e.target.value as AjoPricingRule["model"])} className="mt-1 h-11 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm"><option value="FIXED">Flat amount</option><option value="PERCENTAGE">Percentage</option><option value="HYBRID">Flat amount + percentage</option></select></label>{model !== "PERCENTAGE" && <label className="text-xs font-bold text-slate-600">Flat amount (NGN)<input type="number" min="0" value={flatAmount} onChange={(e) => setFlatAmount(e.target.value)} className="mt-1 h-11 w-full rounded-xl border border-slate-200 px-3 text-sm" /></label>}{model !== "FIXED" && <label className="text-xs font-bold text-slate-600">Percentage<input type="number" min="0" max="100" step="0.01" value={percent} onChange={(e) => setPercent(e.target.value)} className="mt-1 h-11 w-full rounded-xl border border-slate-200 px-3 text-sm" /></label>}<label className="text-xs font-bold text-slate-600">Minimum fee<input type="number" min="0" value={minFee} onChange={(e) => setMinFee(e.target.value)} className="mt-1 h-11 w-full rounded-xl border border-slate-200 px-3 text-sm" /></label><label className="text-xs font-bold text-slate-600">Maximum fee<input type="number" min="0" value={maxFee} onChange={(e) => setMaxFee(e.target.value)} className="mt-1 h-11 w-full rounded-xl border border-slate-200 px-3 text-sm" /></label><label className="text-xs font-bold text-slate-600 sm:col-span-2">Reason for change<input value={reason} onChange={(e) => setReason(e.target.value)} className="mt-1 h-11 w-full rounded-xl border border-slate-200 px-3 text-sm" placeholder="Why this rate is being introduced or changed" /></label></div><p className="mt-4 rounded-lg bg-amber-50 p-3 text-xs leading-5 text-amber-900">A second authorised administrator must approve this pricing version before it becomes active.</p><div className="mt-5 flex justify-end gap-2"><button onClick={() => setOpen(false)} className="h-10 rounded-xl border border-slate-200 px-4 text-sm font-bold">Cancel</button><button disabled={busy} onClick={() => void publish()} className="h-10 rounded-xl bg-blue-600 px-4 text-sm font-bold text-white disabled:opacity-50">{busy ? "Submitting…" : "Submit for approval"}</button></div></div></div>}
+      {open && <div className="fixed inset-0 z-[90] flex items-end justify-center bg-slate-950/50 sm:items-center sm:p-4" onClick={() => setOpen(false)}><div className="max-h-[92vh] w-full max-w-xl overflow-y-auto rounded-t-2xl bg-white p-6 sm:rounded-2xl" onClick={(e) => e.stopPropagation()}><div className="flex justify-between"><div><h3 className="text-lg font-black">Configure Ajo fee</h3><p className="mt-1 text-xs text-slate-500">The selected event determines who pays and how the fee enters the ledger.</p></div><button onClick={() => setOpen(false)} className="text-2xl text-slate-400">×</button></div><div className="mt-5 grid gap-4 sm:grid-cols-2"><label className="text-xs font-bold text-slate-600 sm:col-span-2">Charge event<select value={event} onChange={(e) => setEvent(e.target.value as keyof typeof AJO_EVENTS)} className="mt-1 h-11 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm"><option value="contribution">Each contribution — added to member payment</option><option value="payout">Each payout — deducted from recipient payout</option><option value="maintenance">Account maintenance — once per member per new cycle</option></select></label><label className="text-xs font-bold text-slate-600 sm:col-span-2">Fee model<select value={model} onChange={(e) => setModel(e.target.value as AjoPricingRule["model"])} className="mt-1 h-11 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm"><option value="FIXED">Flat amount</option><option value="PERCENTAGE">Percentage</option><option value="HYBRID">Flat amount + percentage</option></select></label>{model !== "PERCENTAGE" && <label className="text-xs font-bold text-slate-600">Flat amount (NGN)<input type="number" min="0" value={flatAmount} onChange={(e) => setFlatAmount(e.target.value)} className="mt-1 h-11 w-full rounded-xl border border-slate-200 px-3 text-sm" /></label>}{model !== "FIXED" && <label className="text-xs font-bold text-slate-600">Percentage<input type="number" min="0" max="100" step="0.01" value={percent} onChange={(e) => setPercent(e.target.value)} className="mt-1 h-11 w-full rounded-xl border border-slate-200 px-3 text-sm" /></label>}<label className="text-xs font-bold text-slate-600">Minimum fee<input type="number" min="0" value={minFee} onChange={(e) => setMinFee(e.target.value)} className="mt-1 h-11 w-full rounded-xl border border-slate-200 px-3 text-sm" /></label><label className="text-xs font-bold text-slate-600">Maximum fee<input type="number" min="0" value={maxFee} onChange={(e) => setMaxFee(e.target.value)} className="mt-1 h-11 w-full rounded-xl border border-slate-200 px-3 text-sm" /></label><label className="text-xs font-bold text-slate-600 sm:col-span-2">VAT on this fee (%)<input type="number" min="0" max="100" step="0.01" value={vatPercent} onChange={(e) => setVatPercent(e.target.value)} className="mt-1 h-11 w-full rounded-xl border border-slate-200 px-3 text-sm" /></label><label className="text-xs font-bold text-slate-600 sm:col-span-2">Reason for change<input value={reason} onChange={(e) => setReason(e.target.value)} className="mt-1 h-11 w-full rounded-xl border border-slate-200 px-3 text-sm" placeholder="Why this rate is being introduced or changed" /></label></div><p className="mt-4 rounded-lg bg-amber-50 p-3 text-xs leading-5 text-amber-900">A second authorised administrator must approve this pricing version. Active Ajo cycles keep their original pricing; this version applies only to cycles created after approval.</p><div className="mt-5 flex justify-end gap-2"><button onClick={() => setOpen(false)} className="h-10 rounded-xl border border-slate-200 px-4 text-sm font-bold">Cancel</button><button disabled={busy} onClick={() => void publish()} className="h-10 rounded-xl bg-blue-600 px-4 text-sm font-bold text-white disabled:opacity-50">{busy ? "Submitting…" : "Submit for approval"}</button></div></div></div>}
     </section>
   );
 }

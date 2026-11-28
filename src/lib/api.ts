@@ -879,7 +879,7 @@ export const adminApi = {
     }),
 
   /** Request more verification evidence from the community's owner. */
-  requestCommunityDocument: (id: string, body: { documentType: string; note?: string }) =>
+  requestCommunityDocument: (id: string, body: { documentType?: string; documentTypes?: string[]; note?: string }) =>
     apiFetch<unknown>(`/admin/communities/${id}/request-document`, {
       method: "POST",
       body: JSON.stringify(body),
