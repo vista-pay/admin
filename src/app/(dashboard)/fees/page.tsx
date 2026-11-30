@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { apiFetch } from "@/lib/api";
+import { useAdminSession } from "@/components/providers/session-provider";
 import { AdminSelect } from "@/components/ui/admin-select";
 import { formatCurrency, formatDate } from "@/lib/utils";
 
@@ -994,6 +995,8 @@ const AJO_EVENTS = {
 } as const;
 
 function AjoFeeRules() {
+  const { profile } = useAdminSession();
+  const isSuperAdmin = Boolean(profile?.isSuperAdmin);
   const [rules, setRules] = useState<AjoPricingRule[]>([]);
   const [event, setEvent] = useState<keyof typeof AJO_EVENTS>("contribution");
   const [model, setModel] = useState<AjoPricingRule["model"]>("PERCENTAGE");
@@ -1007,6 +1010,7 @@ function AjoFeeRules() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [approvingId, setApprovingId] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -1050,6 +1054,28 @@ function AjoFeeRules() {
     setOpen(true);
   };
 
+  const approve = async (rule: AjoPricingRule) => {
+    setBusy(true);
+    setError("");
+    setNotice("");
+    setApprovingId(rule.id);
+    try {
+      await apiFetch(`/platform/fee-rules/${rule.id}/approve`, {
+        method: "POST",
+        body: JSON.stringify({
+          reason: `Ajo fee version ${rule.version} approved by super administrator`,
+        }),
+      });
+      setNotice(`Version ${rule.version} is now live.`);
+      await load();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not approve the Ajo fee");
+    } finally {
+      setApprovingId(null);
+      setBusy(false);
+    }
+  };
+
   const publish = async () => {
     if (reason.trim().length < 5) { setError("Add a reason of at least 5 characters."); return; }
     setBusy(true); setError("");
@@ -1080,11 +1106,11 @@ function AjoFeeRules() {
           currencyCode: "NGN",
           countryCode: "NGA",
           productScope: "AJO",
-          requiresApproval: true,
+          requiresApproval: !isSuperAdmin,
           reason: reason.trim(),
         }),
       });
-      setNotice("A new Ajo fee version was submitted for maker-checker approval.");
+      setNotice(isSuperAdmin ? "A new Ajo fee version is now live." : "A new Ajo fee version was submitted for maker-checker approval.");
       setOpen(false); setReason("");
       await load();
     } catch (cause) { setError(cause instanceof Error ? cause.message : "Could not publish the Ajo fee"); }
@@ -1098,15 +1124,20 @@ function AjoFeeRules() {
         <button onClick={() => openEditor("contribution")} className="h-10 rounded-xl bg-blue-600 px-4 text-sm font-bold text-white">Configure Ajo fee</button>
       </div>
       {error && <p className="mt-3 rounded-lg bg-red-50 p-3 text-sm text-red-700">{error}</p>}
-      {notice && <p className="mt-3 rounded-lg bg-emerald-50 p-3 text-sm text-emerald-700">{notice}</p>}
-      <div className="mt-4 grid gap-3 md:grid-cols-2">
+        {notice && <p className="mt-3 rounded-lg bg-emerald-50 p-3 text-sm text-emerald-700">{notice}</p>}
+        {isSuperAdmin && rules.some((rule) => rule.status === "PENDING_APPROVAL") && (
+  <p className="mt-3 rounded-lg bg-blue-50 p-3 text-sm text-blue-800">
+    Super admin: pending pricing versions below can be activated immediately.
+  </p>
+        )}
+        <div className="mt-4 grid gap-3 md:grid-cols-2 xl:grid-cols-3">
         {(Object.keys(AJO_EVENTS) as Array<keyof typeof AJO_EVENTS>).map((key) => {
           const definition = AJO_EVENTS[key]; const rule = latest(definition.code);
-          return <article key={key} className="rounded-xl border border-slate-200 bg-white p-4"><div className="flex items-start justify-between gap-3"><div><h3 className="font-bold text-slate-900">{definition.label}</h3><p className="mt-1 text-xs leading-5 text-slate-500">{definition.description}</p></div><span className={`rounded-full px-2 py-1 text-[10px] font-bold ${rule?.status === "ACTIVE" ? "bg-emerald-50 text-emerald-700" : "bg-amber-50 text-amber-700"}`}>{rule?.status?.replaceAll("_", " ") ?? "NOT SET"}</span></div><p className="mt-3 text-sm font-bold text-slate-800">{preview(rule)}</p><div className="mt-2 flex items-center justify-between gap-2">{rule ? <p className="text-[11px] text-slate-400">Version {rule.version} · {pretty(rule.model)}</p> : <span />}<button onClick={() => openEditor(key)} className="text-xs font-bold text-blue-700">{rule ? "Edit rule" : "Set rule"}</button></div></article>;
+          return <article key={key} className="rounded-xl border border-slate-200 bg-white p-4"><div className="flex items-start justify-between gap-3"><div><h3 className="font-bold text-slate-900">{definition.label}</h3><p className="mt-1 text-xs leading-5 text-slate-500">{definition.description}</p></div><span className={`shrink-0 rounded-full px-2 py-1 text-[10px] font-bold ${rule?.status === "ACTIVE" ? "bg-emerald-50 text-emerald-700" : "bg-amber-50 text-amber-700"}`}>{rule?.status?.replaceAll("_", " ") ?? "NOT SET"}</span></div><p className="mt-3 break-words text-sm font-bold text-slate-800">{preview(rule)}</p><div className="mt-3 flex flex-wrap items-center justify-between gap-2"><div className="min-w-0">{rule ? <p className="text-[11px] text-slate-400">Version {rule.version} · {pretty(rule.model)}</p> : <span />}</div><div className="flex shrink-0 flex-wrap items-center gap-3">{isSuperAdmin && rule?.status === "PENDING_APPROVAL" && <button disabled={busy} onClick={() => void approve(rule)} className="text-xs font-bold text-emerald-700 disabled:opacity-50">{approvingId === rule.id ? "Activating…" : "Make live"}</button>}<button onClick={() => openEditor(key)} className="text-xs font-bold text-blue-700">{rule ? "Edit rule" : "Set rule"}</button></div></div></article>;
         })}
       </div>
 
-      {open && <div className="fixed inset-0 z-[90] flex items-end justify-center bg-slate-950/50 sm:items-center sm:p-4" onClick={() => setOpen(false)}><div className="max-h-[92vh] w-full max-w-xl overflow-y-auto rounded-t-2xl bg-white p-6 sm:rounded-2xl" onClick={(e) => e.stopPropagation()}><div className="flex justify-between"><div><h3 className="text-lg font-black">Configure Ajo fee</h3><p className="mt-1 text-xs text-slate-500">The selected event determines who pays and how the fee enters the ledger.</p></div><button onClick={() => setOpen(false)} className="text-2xl text-slate-400">×</button></div><div className="mt-5 grid gap-4 sm:grid-cols-2"><label className="text-xs font-bold text-slate-600 sm:col-span-2">Charge event<select value={event} onChange={(e) => setEvent(e.target.value as keyof typeof AJO_EVENTS)} className="mt-1 h-11 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm"><option value="contribution">Each contribution — added to member payment</option><option value="payout">Each payout — deducted from recipient payout</option></select></label><label className="text-xs font-bold text-slate-600 sm:col-span-2">Fee model<select value={model} onChange={(e) => setModel(e.target.value as AjoPricingRule["model"])} className="mt-1 h-11 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm"><option value="FIXED">Flat amount</option><option value="PERCENTAGE">Percentage</option><option value="HYBRID">Flat amount + percentage</option></select></label>{model !== "PERCENTAGE" && <label className="text-xs font-bold text-slate-600">Flat amount (NGN)<input type="number" min="0" value={flatAmount} onChange={(e) => setFlatAmount(e.target.value)} className="mt-1 h-11 w-full rounded-xl border border-slate-200 px-3 text-sm" /></label>}{model !== "FIXED" && <label className="text-xs font-bold text-slate-600">Percentage<input type="number" min="0" max="100" step="0.01" value={percent} onChange={(e) => setPercent(e.target.value)} className="mt-1 h-11 w-full rounded-xl border border-slate-200 px-3 text-sm" /></label>}<label className="text-xs font-bold text-slate-600">Minimum fee<input type="number" min="0" value={minFee} onChange={(e) => setMinFee(e.target.value)} className="mt-1 h-11 w-full rounded-xl border border-slate-200 px-3 text-sm" /></label><label className="text-xs font-bold text-slate-600">Maximum fee<input type="number" min="0" value={maxFee} onChange={(e) => setMaxFee(e.target.value)} className="mt-1 h-11 w-full rounded-xl border border-slate-200 px-3 text-sm" /></label><label className="text-xs font-bold text-slate-600 sm:col-span-2">VAT on this fee (%)<input type="number" min="0" max="100" step="0.01" value={vatPercent} onChange={(e) => setVatPercent(e.target.value)} className="mt-1 h-11 w-full rounded-xl border border-slate-200 px-3 text-sm" /></label><label className="text-xs font-bold text-slate-600 sm:col-span-2">Reason for change<input value={reason} onChange={(e) => setReason(e.target.value)} className="mt-1 h-11 w-full rounded-xl border border-slate-200 px-3 text-sm" placeholder="Why this rate is being introduced or changed" /></label></div><p className="mt-4 rounded-lg bg-amber-50 p-3 text-xs leading-5 text-amber-900">A second authorised administrator must approve this pricing version. Active Ajo cycles keep their original pricing; this version applies only to cycles created after approval.</p><div className="mt-5 flex justify-end gap-2"><button onClick={() => setOpen(false)} className="h-10 rounded-xl border border-slate-200 px-4 text-sm font-bold">Cancel</button><button disabled={busy} onClick={() => void publish()} className="h-10 rounded-xl bg-blue-600 px-4 text-sm font-bold text-white disabled:opacity-50">{busy ? "Submitting…" : "Submit for approval"}</button></div></div></div>}
+      {open && <div className="fixed inset-0 z-[90] flex items-end justify-center bg-slate-950/50 sm:items-center sm:p-4" onClick={() => setOpen(false)}><div className="max-h-[92dvh] w-full max-w-xl overflow-y-auto rounded-t-2xl bg-white p-4 sm:rounded-2xl sm:p-6" onClick={(e) => e.stopPropagation()}><div className="flex justify-between"><div><h3 className="text-lg font-black">Configure Ajo fee</h3><p className="mt-1 text-xs text-slate-500">The selected event determines who pays and how the fee enters the ledger.</p></div><button onClick={() => setOpen(false)} className="text-2xl text-slate-400">×</button></div><div className="mt-5 grid gap-4 sm:grid-cols-2"><label className="text-xs font-bold text-slate-600 sm:col-span-2">Charge event<select value={event} onChange={(e) => setEvent(e.target.value as keyof typeof AJO_EVENTS)} className="mt-1 h-11 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm"><option value="contribution">Each contribution — added to member payment</option><option value="payout">Each payout — deducted from recipient payout</option></select></label><label className="text-xs font-bold text-slate-600 sm:col-span-2">Fee model<select value={model} onChange={(e) => setModel(e.target.value as AjoPricingRule["model"])} className="mt-1 h-11 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm"><option value="FIXED">Flat amount</option><option value="PERCENTAGE">Percentage</option><option value="HYBRID">Flat amount + percentage</option></select></label>{model !== "PERCENTAGE" && <label className="text-xs font-bold text-slate-600">Flat amount (NGN)<input type="number" min="0" value={flatAmount} onChange={(e) => setFlatAmount(e.target.value)} className="mt-1 h-11 w-full rounded-xl border border-slate-200 px-3 text-sm" /></label>}{model !== "FIXED" && <label className="text-xs font-bold text-slate-600">Percentage<input type="number" min="0" max="100" step="0.01" value={percent} onChange={(e) => setPercent(e.target.value)} className="mt-1 h-11 w-full rounded-xl border border-slate-200 px-3 text-sm" /></label>}<label className="text-xs font-bold text-slate-600">Minimum fee<input type="number" min="0" value={minFee} onChange={(e) => setMinFee(e.target.value)} className="mt-1 h-11 w-full rounded-xl border border-slate-200 px-3 text-sm" /></label><label className="text-xs font-bold text-slate-600">Maximum fee<input type="number" min="0" value={maxFee} onChange={(e) => setMaxFee(e.target.value)} className="mt-1 h-11 w-full rounded-xl border border-slate-200 px-3 text-sm" /></label><label className="text-xs font-bold text-slate-600 sm:col-span-2">VAT on this fee (%)<input type="number" min="0" max="100" step="0.01" value={vatPercent} onChange={(e) => setVatPercent(e.target.value)} className="mt-1 h-11 w-full rounded-xl border border-slate-200 px-3 text-sm" /></label><label className="text-xs font-bold text-slate-600 sm:col-span-2">Reason for change<input value={reason} onChange={(e) => setReason(e.target.value)} className="mt-1 h-11 w-full rounded-xl border border-slate-200 px-3 text-sm" placeholder="Why this rate is being introduced or changed" /></label></div><p className="mt-4 rounded-lg bg-amber-50 p-3 text-xs leading-5 text-amber-900">{isSuperAdmin ? "As super admin, this change goes live immediately. Active Ajo cycles keep their original pricing; this version applies only to cycles created after this change." : "A second authorised administrator must approve this pricing version. Active Ajo cycles keep their original pricing; this version applies only to cycles created after approval."}</p><div className="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end"><button onClick={() => setOpen(false)} className="h-10 w-full rounded-xl border border-slate-200 px-4 text-sm font-bold sm:w-auto">Cancel</button><button disabled={busy} onClick={() => void publish()} className="h-10 w-full rounded-xl bg-blue-600 px-4 text-sm font-bold text-white disabled:opacity-50 sm:w-auto">{busy ? "Saving…" : isSuperAdmin ? "Publish now" : "Submit for approval"}</button></div></div></div>}
     </section>
   );
 }
