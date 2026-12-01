@@ -1054,8 +1054,36 @@ function AjoFeeRules() {
     setOpen(true);
   };
 
-  const approve = async (rule: AjoPricingRule) => {
-    setBusy(true);
+const cancelPending = async (rule: AjoPricingRule) => {
+  if (!window.confirm(`Are you sure you want to cancel version ${rule.version}? This will revert to the previous active version.`)) return;
+  setBusy(true); setError(""); setNotice("");
+  try {
+    await apiFetch(`/platform/fee-rules/${rule.id}/status`, {
+      method: "PATCH",
+      body: JSON.stringify({ status: "SUSPENDED", reason: `Ajo fee version ${rule.version} canceled by administrator` }),
+    });
+    setNotice(`Version ${rule.version} has been cancelled.`);
+    await load();
+  } catch (cause) { setError(cause instanceof Error ? cause.message : "Could not cancel the Ajo fee version"); }
+  finally { setBusy(false); }
+};
+
+const purgeRule = async (rule: AjoPricingRule) => {
+  if (!window.confirm(`Are you sure you want to remove/purge the live ${pretty(rule.name)} rule? Active Ajo cycles keep their original pricing.`)) return;
+  setBusy(true); setError(""); setNotice("");
+  try {
+    await apiFetch(`/platform/fee-rules/${rule.id}/status`, {
+      method: "PATCH",
+      body: JSON.stringify({ status: "ARCHIVED", reason: `Ajo fee version ${rule.version} removed/purged by administrator` }),
+    });
+    setNotice(`Version ${rule.version} has been removed.`);
+    await load();
+  } catch (cause) { setError(cause instanceof Error ? cause.message : "Could not remove the Ajo fee"); }
+  finally { setBusy(false); }
+};
+
+const approve = async (rule: AjoPricingRule) => {
+  setBusy(true);
     setError("");
     setNotice("");
     setApprovingId(rule.id);
@@ -1133,7 +1161,7 @@ function AjoFeeRules() {
         <div className="mt-4 grid gap-3 md:grid-cols-2 xl:grid-cols-3">
         {(Object.keys(AJO_EVENTS) as Array<keyof typeof AJO_EVENTS>).map((key) => {
           const definition = AJO_EVENTS[key]; const rule = latest(definition.code);
-          return <article key={key} className="rounded-xl border border-slate-200 bg-white p-4"><div className="flex items-start justify-between gap-3"><div><h3 className="font-bold text-slate-900">{definition.label}</h3><p className="mt-1 text-xs leading-5 text-slate-500">{definition.description}</p></div><span className={`shrink-0 rounded-full px-2 py-1 text-[10px] font-bold ${rule?.status === "ACTIVE" ? "bg-emerald-50 text-emerald-700" : "bg-amber-50 text-amber-700"}`}>{rule?.status?.replaceAll("_", " ") ?? "NOT SET"}</span></div><p className="mt-3 break-words text-sm font-bold text-slate-800">{preview(rule)}</p><div className="mt-3 flex flex-wrap items-center justify-between gap-2"><div className="min-w-0">{rule ? <p className="text-[11px] text-slate-400">Version {rule.version} · {pretty(rule.model)}</p> : <span />}</div><div className="flex shrink-0 flex-wrap items-center gap-3">{isSuperAdmin && rule?.status === "PENDING_APPROVAL" && <button disabled={busy} onClick={() => void approve(rule)} className="text-xs font-bold text-emerald-700 disabled:opacity-50">{approvingId === rule.id ? "Activating…" : "Make live"}</button>}<button onClick={() => openEditor(key)} className="text-xs font-bold text-blue-700">{rule ? "Edit rule" : "Set rule"}</button></div></div></article>;
+          return <article key={key} className="rounded-xl border border-slate-200 bg-white p-4"><div className="flex items-start justify-between gap-3"><div><h3 className="font-bold text-slate-900">{definition.label}</h3><p className="mt-1 text-xs leading-5 text-slate-500">{definition.description}</p></div><span className={`shrink-0 rounded-full px-2 py-1 text-[10px] font-bold ${rule?.status === "ACTIVE" ? "bg-emerald-50 text-emerald-700" : "bg-amber-50 text-amber-700"}`}>{rule?.status?.replaceAll("_", " ") ?? "NOT SET"}</span></div><p className="mt-3 break-words text-sm font-bold text-slate-800">{preview(rule)}</p><div className="mt-3 flex flex-wrap items-center justify-between gap-2"><div className="min-w-0">{rule ? <p className="text-[11px] text-slate-400">Version {rule.version} · {pretty(rule.model)}</p> : <span />}</div><div className="flex shrink-0 flex-wrap items-center gap-3">{isSuperAdmin && rule?.status === "PENDING_APPROVAL" && <button disabled={busy} onClick={() => void approve(rule)} className="text-xs font-bold text-emerald-700 disabled:opacity-50">{approvingId === rule.id ? "Activating…" : "Make live"}</button>}<button onClick={() => openEditor(key)} className="text-xs font-bold text-blue-700">{rule ? "Edit rule" : "Set rule"}</button>{rule?.status === "PENDING_APPROVAL" && <button disabled={busy} onClick={() => void cancelPending(rule)} className="text-xs font-bold text-amber-700 disabled:opacity-50">Cancel</button>}{rule?.status === "ACTIVE" && <button disabled={busy} onClick={() => void purgeRule(rule)} className="text-xs font-bold text-red-700 disabled:opacity-50">Remove</button>}</div></div></article>;
         })}
       </div>
 

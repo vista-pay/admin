@@ -5,7 +5,7 @@ import { useCallback, useEffect, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { adminApi } from "@/lib/api";
 import { cn } from "@/lib/utils";
-import { isSuperAdminRoute, pathPermission } from "@/lib/permissions";
+import { canOpenRoute } from "@/lib/permissions";
 import { useAdminSession } from "@/components/providers/session-provider";
 
 type NavChild = { label: string; href: string; badgeKey?: string };
@@ -103,8 +103,7 @@ export function Sidebar({ open = false, onClose }: { open?: boolean; onClose?: (
   // vanish. A dropdown is filtered child by child — its children can map to
   // different permissions — and survives only while something remains, with
   // its link pointing at the first child the admin may actually open.
-  const visible = (href: string) =>
-    isSuperAdminRoute(href) ? Boolean(profile?.isSuperAdmin) : can(pathPermission(href));
+ const visible = (href: string) => canOpenRoute(href, profile);
   const nav = NAV.map((group) => ({
     ...group,
     items: group.items

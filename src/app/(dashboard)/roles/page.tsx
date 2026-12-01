@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { AdminRoleDefinition, adminApi, apiFetch } from "@/lib/api";
 import { AdminSelect } from "@/components/ui/admin-select";
-import { PERMISSION_CATALOG } from "@/lib/permissions";
+import { PERMISSION_CATALOG, tabsForPermission } from "@/lib/permissions";
 
 type Admin = { id: string; email: string; firstName: string; lastName: string; role: string; roleId: string; roleName: string; isActive: boolean; mfaEnabled: boolean; mustChangePassword?: boolean; lastLoginAt?: string | null; createdAt: string };
 type Policy = { id: string; actionKey: string; name: string; description?: string | null; makerCheckerRequired: boolean; minimumApprovers: number; approverRoles: string[]; isActive: boolean };
@@ -186,18 +186,24 @@ export default function RolesPage() {
         <input value={roleForm.name} onChange={(e) => setRoleForm({ ...roleForm, name: e.target.value })} placeholder="Role name (e.g. Growth team)" disabled={roleFormLocked || editingRole?.isSystem} className="h-10 rounded-xl border px-3 text-sm disabled:bg-slate-50" />
         <input value={roleForm.description} onChange={(e) => setRoleForm({ ...roleForm, description: e.target.value })} placeholder="Short description" disabled={roleFormLocked} className="h-10 rounded-xl border px-3 text-sm" />
       </div>
-      <p className="mt-4 text-xs font-bold uppercase tracking-wide text-slate-500">Tab access</p>
-      <div className="mt-2 grid gap-4 sm:grid-cols-2">
-        {GROUPS.map((group) => <div key={group} className="rounded-xl border p-3">
-          <p className="text-xs font-bold text-slate-700">{group}</p>
-          <div className="mt-2 space-y-1.5">
-            {PERMISSION_CATALOG.filter((p) => p.group === group).map((perm) => <label key={perm.key} className="flex items-center gap-2 text-sm">
-              <input type="checkbox" disabled={roleFormLocked} checked={roleForm.permissions.includes(perm.key)} onChange={() => togglePermission(perm.key)} />
-              {perm.label}
-            </label>)}
-          </div>
-        </div>)}
-      </div>
+<p className="mt-4 text-xs font-bold uppercase tracking-wide text-slate-500">Tab access — select the pages this role can open</p>
+<div className="mt-2 grid gap-4 sm:grid-cols-2">
+{GROUPS.map((group) => <div key={group} className="rounded-xl border p-3">
+<p className="text-xs font-bold text-slate-700">{group}</p>
+<div className="mt-2 space-y-2">
+{PERMISSION_CATALOG.filter((p) => p.group === group).map((perm) => {
+const tabs = tabsForPermission(perm);
+return <label key={perm.key} className="flex cursor-pointer items-start gap-2 text-sm">
+<input type="checkbox" className="mt-0.5" disabled={roleFormLocked} checked={roleForm.permissions.includes(perm.key)} onChange={() => togglePermission(perm.key)} />
+<span className="min-w-0">
+<b className="block font-semibold leading-5">{perm.label}</b>
+{tabs.length > 1 && <small className="mt-0.5 block text-[11px] leading-4 text-slate-500">Unlocks: {tabs.join(" · ")}</small>}
+</span>
+</label>;
+})}
+</div>
+</div>)}
+</div>
       {roleModal === "edit" && <textarea rows={2} value={roleForm.reason} onChange={(e) => setRoleForm({ ...roleForm, reason: e.target.value })} placeholder="Reason for change (min 5 characters)" className="mt-4 w-full rounded-xl border p-3 text-sm" />}
       <div className="mt-4 flex justify-end gap-2">
         <button onClick={() => setRoleModal(null)} className="rounded-xl border px-4 py-2 text-sm font-bold">Cancel</button>

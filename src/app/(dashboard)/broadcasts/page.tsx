@@ -8,6 +8,7 @@ import { Table, THead, TH, TD, TR } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
 import { formatDate } from "@/lib/utils";
 import { useAdminSession } from "@/components/providers/session-provider";
+import { canOpenRoute } from "@/lib/permissions";
 
 const STATUS_VARIANT: Record<AdminBroadcast["status"], "success" | "warning" | "error" | "neutral"> = {
   SENT: "success",
@@ -36,7 +37,8 @@ export default function BroadcastsPage() {
       setError(e instanceof Error ? e.message : "Could not load platform updates");
     }
   }, []);
-  useEffect(() => { if (profile?.isSuperAdmin) void load(); }, [profile?.isSuperAdmin, load]);
+  const canView = canOpenRoute("/broadcasts", profile);
+ useEffect(() => { if (canView) void load(); }, [canView, load]);
   useEffect(() => { if (!toast) return; const t = setTimeout(() => setToast(""), 6000); return () => clearTimeout(t); }, [toast]);
 
   // Delivery runs in the background after sending; keep polling while any
@@ -63,7 +65,7 @@ export default function BroadcastsPage() {
     finally { setBusy(false); }
   }
 
-  if (!loading && !profile?.isSuperAdmin) {
+  if (!loading && !canView) {
     return (
       <div className="flex flex-1 items-center justify-center p-8">
         <div className="max-w-md rounded-2xl border border-slate-200 bg-white p-8 text-center shadow-sm">

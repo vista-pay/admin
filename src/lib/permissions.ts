@@ -29,13 +29,57 @@ export const PERMISSION_CATALOG: PermissionDescriptor[] = [
   { key: "content", label: "Content & offers", group: "Growth & marketing" },
   { key: "fees", label: "Pricing & fees", group: "Platform" },
   { key: "limits", label: "Transaction limits", group: "Platform" },
-  { key: "feature-flags", label: "Feature flags", group: "Platform" },
-  { key: "roles", label: "Roles & access", group: "Platform" },
-  { key: "audit-logs", label: "Audit trail", group: "Platform" },
+ { key: "feature-flags", label: "Feature flags", group: "Platform" },
+ { key: "audit-logs", label: "Audit trail", group: "Platform" },
   { key: "system-health", label: "System health", group: "Platform" },
 ];
 
-/** Routes that exist outside the tab permissions and are open to any admin. */
+/**
+ * Human-readable sidebar tabs each permission unlocks. Several tabs borrow
+ * the same permission key (e.g. Money flow / Plans / Revenue all need `fees`),
+ * so the role editor lists them here — otherwise a superadmin creating a role
+ * cannot tell which pages a checkbox actually grants.
+ *
+ * Keys are the catalog keys; values are the tab labels as shown in the sidebar.
+ */
+const TABS_BY_PERMISSION: Record<string, string[]> = {
+  overview: ["Command center"],
+  transactions: ["Transactions"],
+  reconciliation: ["Settlements & recon", "Settlement approvals"],
+  compliance: ["Risk & fraud"],
+  adjustments: ["Financial adjustments (action)"],
+  users: ["Users", "Businesses"],
+  kyc: ["KYC reviews"],
+  "ajo-groups": ["Ajo groups"],
+  "draw-audits": ["Draw audits"],
+  "payout-approvals": ["Payout approvals"],
+  disputes: ["Complaints & disputes", "Support requests"],
+  communities: ["Communities (registration & approvals)", "Subscriptions & billing", "Subscribers", "Account officers"],
+  "organizer-settlements": ["Organizer settlements"],
+  "community-oversight": ["Community dashboard", "All communities"],
+  "community-members": ["Member management"],
+  "community-finances": ["Community contributions, Ajo, loans & transactions"],
+  "community-complaints": ["Community complaints & disputes"],
+  growth: ["Growth analytics"],
+  campaigns: ["Campaigns"],
+  referrals: ["Referrals & promos"],
+  content: ["Content & offers"],
+  fees: ["Pricing & fees", "Money flow", "Plans", "Revenue", "Enterprise accounts"],
+  limits: ["Transaction limits"],
+  "feature-flags": ["Feature flags"],
+  "audit-logs": ["Audit trail", "Activity"],
+  "system-health": ["System health"],
+};
+
+/**
+ * The sidebar tabs a permission grants, for display in the role editor.
+ * Returns the permission label itself when no extra tabs are mapped.
+ */
+export function tabsForPermission(permission: { key: string; label: string }): string[] {
+  return TABS_BY_PERMISSION[permission.key] ?? [permission.label];
+}
+
+/** Routes that exist outside the tab permissions and are open to every admin. */
 const OPEN_ROUTES = new Set([
   "settings",
   "change-password",
@@ -48,18 +92,23 @@ const OPEN_ROUTES = new Set([
 ]);
 
 /**
- * Tabs whose API routes are `@SuperAdminOnly()` rather than permission-gated.
- *
- * Kept separate from `PERMISSION_CATALOG` because they are not assignable:
- * listing `broadcasts` there made it appear in the role editor as a
- * permission an operator could grant, and granting it produced a tab that
- * 403s on every call.
+ * Tabs whose pages and API routes are `@SuperAdminOnly()` rather than
+ * permission-gated. Listing `broadcasts` or `roles` in PERMISSION_CATALOG
+ * made them appear in the role editor as permissions an operator could
+ * grant — but granting one produced a tab that 403s on every call. These
+ * areas must never show for a non-superadmin, including in the sidebar.
  */
-const SUPER_ADMIN_ROUTES = new Set(["broadcasts"]);
+const SUPER_ADMIN_ROUTES = new Set(["broadcasts", "roles"]);
 
 /** Pages without their own sidebar tab borrow the permission of their area. */
 const ROUTE_ALIASES: Record<string, string> = {
-  businesses: "users",
+ businesses: "users",
+ // Platform earnings: the API gates /admin/platform-revenue with `fees`.
+ "money-flow": "fees",
+// Support desk API requires `disputes` (support admin controller).
+ support: "disputes",
+// Enterprise accounts API requires `fees`.
+ "enterprise-accounts": "fees",
   // The central activity feed is the audit trail with provenance, so it is
   // gated by the same permission as the audit trail.
   activity: "audit-logs",
@@ -98,5 +147,21 @@ export function pathPermission(pathname: string): string | null {
 
 /** Whether a route is reachable only by the super admin. */
 export function isSuperAdminRoute(pathname: string): boolean {
-  return SUPER_ADMIN_ROUTES.has(pathname.split("/").filter(Boolean)[0] ?? "");
+ return SUPER_ADMIN_ROUTES.has(pathname.split("/").filter(Boolean)[0] ?? "");
+}
+
+/**
+ * Single source of truth for whether the signed-in admin may open a route.
+ * Super-admin-only areas return false for staff even when their role has a
+ * stale permission key for them, so callers can hide them completely.
+ */
+export function canOpenRoute(
+ pathname: string,
+ admin: { isSuperAdmin?: boolean; permissions?: string[] } | null,
+): boolean {
+ if (isSuperAdminRoute(pathname)) return Boolean(admin?.isSuperAdmin);
+ const permission = pathPermission(pathname);
+ if (permission === null) return true;
+ if (admin?.isSuperAdmin) return true;
+ return admin?.permissions?.includes(permission) ?? false;
 }

@@ -24,10 +24,22 @@ export function formatCurrency(
 
 export function formatDate(date: string | Date, opts: Intl.DateTimeFormatOptions = {}) {
   const d = typeof date === "string" ? new Date(date) : date;
+  // Intl forbids combining dateStyle/timeStyle with component options like
+  // hour/minute. Callers that pass their own fields (e.g. the campaigns table
+  // asking for hour+minute) must not inherit the default styles, or the page
+  // throws at render time. An explicit `timeStyle: undefined` is likewise a
+  // request for date-only output.
+  const custom = Object.keys(opts).length > 0;
+  if (custom) {
+    const timeOnly = opts.hour !== undefined || opts.minute !== undefined;
+    return new Intl.DateTimeFormat("en-NG", {
+      ...(timeOnly ? {} : { year: "numeric" as const, month: "short" as const, day: "numeric" as const }),
+      ...opts,
+    }).format(d);
+  }
   return new Intl.DateTimeFormat("en-NG", {
     dateStyle: "medium",
     timeStyle: "short",
-    ...opts,
   }).format(d);
 }
 

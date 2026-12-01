@@ -828,6 +828,9 @@ export const adminApi = {
   submitPromotion: (id: string) =>
     apiFetch<unknown>(`/admin/promotions/${id}/submit`, { method: "POST", body: "{}" }),
   referrals: () => apiFetch<unknown>("/admin/referrals"),
+referralRecords: () => apiFetch<unknown>("/admin/referrals/records"),
+decideReferralRecord: (id: string, body: { status: string; reason?: string }) =>
+apiFetch<unknown>(`/admin/referrals/records/${id}/status`, { method: "PATCH", body: JSON.stringify(body) }),
   createReferralProgram: (body: Record<string, unknown>) =>
     apiFetch<unknown>("/admin/referrals/programs", { method: "POST", body: JSON.stringify(body) }),
   /** Edits apply immediately but pull the programme back to pending approval. */
@@ -1064,6 +1067,21 @@ export const adminApi = {
     apiFetch<unknown>(`/admin/communities/${communityId}/subscription/end-trial`, {
       method: "POST",
       body: "{}",
+    }),
+
+  /**
+   * Reconciles an off-platform payment and optionally grants a tier. There is
+   * no wallet debit and no fabricated transaction: support records money that
+   * arrived by bank transfer, teller or cash, and the audit trail keeps the
+   * mandatory reason.
+   */
+  markCommunitySubscriptionPaid: (
+    communityId: string,
+    body: { planId?: string; reason: string },
+  ) =>
+    apiFetch<unknown>(`/admin/communities/${communityId}/subscription/mark-paid`, {
+      method: "POST",
+      body: JSON.stringify(body),
     }),
 
   changeCommunityPlan: (communityId: string, body: { planId: string; immediate?: boolean; reason: string }) =>

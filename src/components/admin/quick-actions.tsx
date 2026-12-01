@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { adminApi, type AdminSearchResult, type AdminSearchType } from "@/lib/api";
 import { useAdminSession } from "@/components/providers/session-provider";
+import { canOpenRoute } from "@/lib/permissions";
 
 /**
  * Quick actions — the two things an operator opens the console to do:
@@ -28,10 +29,8 @@ type Tile = {
   hint: string;
   href: string;
   glyph: string;
-  /** Permission key, or null for a route open to any admin. */
-  permission: string | null;
-  /** True for routes the API gates with @SuperAdminOnly rather than a key. */
-  superAdminOnly?: boolean;
+ /** Permission key, or null for a route open to any admin. */
+ permission: string | null;
 };
 
 const TILES: Tile[] = [
@@ -43,7 +42,7 @@ const TILES: Tile[] = [
   { label: "Approvals queue", hint: "Decisions waiting on a second admin", href: "/approvals", glyph: "✓", permission: null },
   { label: "Community dashboard", hint: "Registrations, contributions, Ajo", href: "/community/dashboard", glyph: "♜", permission: "community-oversight" },
   { label: "Member directory", hint: "Search across every community", href: "/community/members", glyph: "⌸", permission: "community-members" },
-  { label: "Send announcement", hint: "In-app, email or SMS", href: "/broadcasts", glyph: "◈", permission: null, superAdminOnly: true },
+  { label: "Send announcement", hint: "In-app, email or SMS", href: "/broadcasts", glyph: "◈", permission: null },
   { label: "Audit trail", hint: "Who did what, from which app", href: "/activity", glyph: "≡", permission: "audit-logs" },
   { label: "System health", hint: "Providers, queues and webhooks", href: "/system-health", glyph: "◍", permission: "system-health" },
 ];
@@ -65,7 +64,7 @@ const TYPE_TONE: Record<AdminSearchType, string> = {
 
 export function QuickActions() {
   const router = useRouter();
-  const { can, profile } = useAdminSession();
+  const { profile } = useAdminSession();
 
   const [query, setQuery] = useState("");
   /**
@@ -86,10 +85,10 @@ export function QuickActions() {
   const [open, setOpen] = useState(false);
   const boxRef = useRef<HTMLDivElement | null>(null);
 
-  const tiles = useMemo(
-    () => TILES.filter((tile) => (tile.superAdminOnly ? Boolean(profile?.isSuperAdmin) : can(tile.permission))),
-    [can, profile],
-  );
+ const tiles = useMemo(
+ () => TILES.filter((tile) => canOpenRoute(tile.href, profile)),
+ [profile],
+ );
 
   /**
    * Debounced, abortable type-ahead.

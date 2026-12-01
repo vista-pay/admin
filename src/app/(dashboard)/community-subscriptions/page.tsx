@@ -98,8 +98,14 @@ export default function CommunitySubscriptionsPage() {
   // The change-plan dialog. `target` is the community being moved.
   const [target, setTarget] = useState<SubscriberRow | null>(null);
   const [chosenPlan, setChosenPlan] = useState("");
-  const [immediate, setImmediate] = useState(false);
-  const [reason, setReason] = useState("");
+const [immediate, setImmediate] = useState(false);
+const [reason, setReason] = useState("");
+// Off-platform settlement also grants a tier, so its own dialog keeps a
+// separate reason: "bank transfer received" is not "move them because…".
+const [payTarget, setPayTarget] = useState<SubscriberRow | null>(null);
+const [payPlan, setPayPlan] = useState("");
+const [payReason, setPayReason] = useState("");
+
 
   const load = useCallback(async () => {
     try {
@@ -138,7 +144,13 @@ export default function CommunitySubscriptionsPage() {
     setReason("");
   }
 
-  const chosen = activePlans.find((plan) => plan.planId === chosenPlan) ?? null;
+  function openMarkPaid(row: SubscriberRow) {
+  setPayTarget(row);
+  setPayPlan("");
+  setPayReason("");
+}
+
+const chosen = activePlans.find((plan) => plan.planId === chosenPlan) ?? null;
   const currentPrice = target?.subscription ? Number(target.subscription.plan.price) : null;
   const direction =
     chosen === null
@@ -171,8 +183,27 @@ export default function CommunitySubscriptionsPage() {
     }
   }
 
-  /**
-   * End a trial early and bill for the period that follows.
+async function submitMarkPaid() {
+  if (!payTarget || payReason.trim().length < 5) return;
+  setBusy(true);
+  setError("");
+  try {
+    await adminApi.markCommunitySubscriptionPaid(payTarget.id, {
+      reason: payReason.trim(),
+      ...(payPlan ? { planId: payPlan } : {}),
+    });
+    setToast(`${payTarget.name} settled. Hold cleared.`);
+    setPayTarget(null);
+    await load();
+  } catch (cause) {
+    setError(cause instanceof Error ? cause.message : "Could not mark the subscription paid");
+  } finally {
+    setBusy(false);
+  }
+}
+
+/**
+ * End a trial early and bill for the period that follows.
    *
    * Confirmed rather than instant: it brings a real charge forward, and the
    * community sees an invoice appear that they were told would not come until
@@ -331,12 +362,18 @@ export default function CommunitySubscriptionsPage() {
                     >
                       View
                     </button>
-                    <button
-                      onClick={() => openChange(row)}
-                      className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
-                    >
-                      {row.subscription ? "Change plan" : "Start subscription"}
-                    </button>
+              <button
+                onClick={() => openChange(row)}
+                className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+              >
+                {row.subscription ? "Change plan" : "Start subscription"}
+              </button>
+              <button
+                onClick={() => openMarkPaid(row)}
+                className="rounded-lg border border-emerald-200 px-3 py-1.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-50"
+              >
+                Mark paid / grant tier
+              </button>
                   </div>
                 </td>
               </tr>
@@ -611,7 +648,50 @@ export default function CommunitySubscriptionsPage() {
         </div>
       )}
 
-      {toast && <p className="fixed bottom-5 right-5 rounded-xl bg-emerald-50 px-4 py-3 text-sm font-semibold text-emerald-800 shadow">{toast}</p>}
+      {payTarget && (
+  <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/45 p-4" role="dialog" aria-modal>
+    <div className="w-full max-w-lg rounded-2xl bg-white p-5 shadow-xl">
+      <h2 className="text-lg font-black">Mark paid / grant tier · {payTarget.name}</h2>
+      <p className="mt-1 text-xs text-slate-500">
+        Currently {payTarget.subscription ? `${payTarget.subscription.plan.name} (${payTarget.subscription.status})` : "on no plan"}.
+      </p>
+      <div className="mt-3 rounded-xl bg-amber-50 p-3 text-xs text-amber-900">
+        Confirm a payment received outside Rendi. This marks open invoices paid and clears the hold. No community wallet is debited and no bank transaction is invented.
+      </div>
+
+      <label className="mt-4 block text-xs font-bold text-slate-600">Tier to grant (optional)</label>
+      <AdminSelect containerClassName="mt-1 w-full" value={payPlan} onChange={(e) => setPayPlan(e.target.value)}>
+        <option value="">Keep current or invoiced tier</option>
+        {activePlans.map((plan) => (
+          <option key={plan.planId} value={plan.planId}>
+            {plan.name} — {money(plan.price, plan.currencyCode)}/{plan.billingPeriod.toLowerCase()}
+          </option>
+        ))}
+      </AdminSelect>
+
+      <label className="mt-3 block text-xs font-bold text-slate-600">Reason (required, audited)</label>
+      <textarea
+        value={payReason}
+        onChange={(e) => setPayReason(e.target.value)}
+        rows={2}
+        placeholder="e.g. Bank transfer TTX-123 confirmed by finance"
+        className="mt-1 w-full rounded-xl border border-slate-200 p-3 text-sm outline-none transition focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
+      />
+
+      <div className="mt-4 flex justify-end gap-2">
+        <button onClick={() => setPayTarget(null)} className="rounded-xl border border-slate-200 px-4 py-2 text-sm font-semibold">Cancel</button>
+        <button
+          onClick={submitMarkPaid}
+          disabled={busy || payReason.trim().length < 5}
+          className="rounded-xl bg-emerald-600 px-4 py-2 text-sm font-bold text-white disabled:opacity-50"
+        >
+          {busy ? "Saving…" : "Confirm settlement"}
+        </button>
+      </div>
+    </div>
+  </div>
+)}
+    {toast && <p className="fixed bottom-5 right-5 rounded-xl bg-emerald-50 px-4 py-3 text-sm font-semibold text-emerald-800 shadow">{toast}</p>}
     </main>
   );
 }

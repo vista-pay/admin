@@ -22,11 +22,12 @@ type Program = {
   code: string;
   name: string;
   description: string | null;
-  status: string;
-  currencyCode: string;
-  referrerRewardAmount: string;
-  refereeRewardAmount: string;
-  qualificationRules: { qualifiesWhen?: string; limits?: string } | null;
+status: string;
+rejectionReason?: string | null;
+currencyCode: string;
+referrerRewardAmount: string;
+refereeRewardAmount: string;
+qualificationRules: { qualifiesWhen?: string; limits?: string } | null;
   budget: string | null;
   startsAt: string | null;
   endsAt: string | null;
@@ -50,9 +51,21 @@ type Promotion = {
   redemptionCount: number;
 };
 
+type ReferralRecord = {
+id: string;
+referralCode: string;
+rewardStatus: string;
+qualifiedAt: string | null;
+rewardedAt: string | null;
+createdAt: string;
+program: { name: string; code: string; currencyCode: string; referrerRewardAmount: string; refereeRewardAmount: string };
+referrer: { email: string; profile: { firstName: string; lastName: string } | null } | null;
+referee: { email: string; profile: { firstName: string; lastName: string } | null } | null;
+};
+
 type Payload = {
-  programs: Program[];
-  promotions: Promotion[];
+programs: Program[];
+promotions: Promotion[];
   totals: { referrals: number; qualified: number; paid: number; conversionRate: number };
   kpis?: {
     signups30: { value: number; previous: number; deltaPct: number | null };
@@ -65,8 +78,9 @@ type Payload = {
 const naira = (value: number | string) => `₦${Number(value).toLocaleString()}`;
 
 export default function Page() {
-  const [data, setData] = useState<Payload | null>(null);
-  const [error, setError] = useState("");
+const [data, setData] = useState<Payload | null>(null);
+const [records, setRecords] = useState<ReferralRecord[]>([]);
+const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [isSuperAdmin, setIsSuperAdmin] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -76,10 +90,14 @@ export default function Page() {
   const [creatingPromotion, setCreatingPromotion] = useState(false);
 
   const load = useCallback(() => {
-    adminApi
-      .referrals()
-      .then((r) => setData(r.data as Payload))
-      .catch((e: Error) => setError(e.message));
+adminApi
+.referrals()
+.then((r) => setData(r.data as Payload))
+.catch((e: Error) => setError(e.message));
+adminApi
+.referralRecords()
+.then((r) => setRecords((r.data as { records?: ReferralRecord[] })?.records ?? (r.data as ReferralRecord[]) ?? []))
+.catch(() => undefined);
   }, []);
 
   useEffect(() => {
@@ -98,7 +116,40 @@ export default function Page() {
       ? Math.min(100, Math.round((kpis.rewardsPaid.last30Ngn / Number(program.budget)) * 100))
       : null;
 
-  const decidePromotion = async (promotion: Promotion, status: string) => {
+  const decideProgram = async (target: Program, status: string) => {
+const reason =
+status === "REJECTED" ? window.prompt("Reason for rejecting (shown to the maker):")?.trim() : undefined;
+if (status === "REJECTED" && (!reason || reason.length < 5)) return;
+setBusy(true);
+setError("");
+try {
+await adminApi.decideReferralProgram(target.id, { status, reason });
+setNotice(`“${target.name}” moved to ${status.toLowerCase().replace(/_/g, " ")}.`);
+load();
+} catch (e) {
+setError(e instanceof Error ? e.message : "The decision was not recorded");
+} finally {
+setBusy(false);
+}
+};
+
+const voidRecord = async (record: ReferralRecord) => {
+const reason = window.prompt("Reason for voiding this referral:")?.trim();
+if (!reason || reason.length < 5) return;
+setBusy(true);
+setError("");
+try {
+await adminApi.decideReferralRecord(record.id, { status: "VOIDED", reason });
+setNotice("Referral record voided — no reward will be paid.");
+load();
+} catch (e) {
+setError(e instanceof Error ? e.message : "The record could not be voided");
+} finally {
+setBusy(false);
+}
+};
+
+const decidePromotion = async (promotion: Promotion, status: string) => {
     const reason =
       status === "REJECTED" ? window.prompt("Reason for rejecting (shown to the maker):")?.trim() : undefined;
     if (status === "REJECTED" && (!reason || reason.length < 5)) return;
@@ -232,10 +283,40 @@ export default function Page() {
                           )}
                         </div>
                       )}
-                    </dl>
-                    <Button variant="outline" className="mt-5 w-full" onClick={() => setEditingProgram(program)}>
-                      ✎ Edit programme (needs approval)
-                    </Button>
+</dl>
+{program.status === "REJECTED" && (
+<p className="mt-3 rounded-lg bg-red-50 p-2 text-xs text-red-700">
+{program.rejectionReason ?? "This programme was rejected."}
+</p>
+)}
+{program.status === "DRAFT" && (
+<Button
+variant="outline"
+disabled={busy}
+className="mt-5 w-full"
+onClick={() => void decideProgram(program, "PENDING_APPROVAL")}
+>
+Submit for approval
+</Button>
+)}
+{program.status === "PENDING_APPROVAL" && isSuperAdmin && (
+<div className="mt-5 grid grid-cols-2 gap-2">
+<Button disabled={busy} onClick={() => void decideProgram(program, "APPROVED")}>
+Approve
+</Button>
+<Button variant="outline" disabled={busy} onClick={() => void decideProgram(program, "REJECTED")}>
+Reject
+</Button>
+</div>
+)}
+{program.status === "APPROVED" && isSuperAdmin && (
+<Button disabled={busy} className="mt-5 w-full" onClick={() => void decideProgram(program, "ACTIVE")}>
+Activate programme
+</Button>
+)}
+<Button variant="outline" className="mt-2 w-full" onClick={() => setEditingProgram(program)}>
+✎ Edit programme (needs approval)
+</Button>
                   </>
                 )}
               </article>
@@ -402,10 +483,70 @@ export default function Page() {
                   </table>
                 </div>
               )}
-            </article>
-          </>
-        )}
-      </main>
+</article>
+
+{/* ── Referral records ── */}
+<article className="overflow-hidden rounded-xl border border-slate-200 bg-white">
+<div className="border-b border-slate-100 p-4">
+<h2 className="text-sm font-bold">Referral records</h2>
+<p className="mt-1 text-xs text-slate-500">
+Live records — rewards are credited automatically once the referred friend qualifies.
+</p>
+</div>
+{records.length === 0 ? (
+<p className="p-8 text-center text-sm text-slate-400">No referrals recorded yet.</p>
+) : (
+<div className="overflow-x-auto">
+<table className="w-full text-xs">
+<thead className="bg-slate-50 text-left uppercase tracking-wide text-slate-500">
+<tr>
+<th className="p-3 font-semibold">Code</th>
+<th className="p-3 font-semibold">Referrer</th>
+<th className="p-3 font-semibold">Friend</th>
+<th className="p-3 font-semibold">Programme</th>
+<th className="p-3 font-semibold">Reward</th>
+<th className="p-3 font-semibold">Status</th>
+<th className="p-3 font-semibold">Created</th>
+<th className="p-3" />
+</tr>
+</thead>
+<tbody>
+{records.map((record) => {
+const name = (party: ReferralRecord["referrer"]) =>
+party?.profile ? `${party.profile.firstName} ${party.profile.lastName}` : party?.email ?? "—";
+return (
+<tr key={record.id} className="border-t border-slate-100">
+<td className="p-3 font-mono font-semibold">{record.referralCode}</td>
+<td className="p-3">{name(record.referrer)}</td>
+<td className="p-3">{name(record.referee)}</td>
+<td className="p-3 text-slate-600">{record.program.name}</td>
+<td className="p-3 tabular-nums">
+{naira(record.program.referrerRewardAmount)} / {naira(record.program.refereeRewardAmount)}
+</td>
+<td className="p-3">{statusBadge(record.rewardStatus)}</td>
+<td className="p-3 tabular-nums text-slate-600">{formatDate(record.createdAt)}</td>
+<td className="p-3 text-right">
+{isSuperAdmin && (record.rewardStatus === "PENDING" || record.rewardStatus === "QUALIFIED") ? (
+<button
+disabled={busy}
+onClick={() => void voidRecord(record)}
+className="font-bold text-red-600 hover:underline"
+>
+Void
+</button>
+) : null}
+</td>
+</tr>
+);
+})}
+</tbody>
+</table>
+</div>
+)}
+</article>
+</>
+)}
+</main>
 
       {(editingProgram || creatingProgram) && (
         <ProgramModal

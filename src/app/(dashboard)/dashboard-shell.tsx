@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { Sidebar } from "@/components/layout/sidebar";
 import { hasSessionFlag } from "@/lib/api";
-import { pathPermission } from "@/lib/permissions";
+import { canOpenRoute } from "@/lib/permissions";
 import { useInactivity } from "@/hooks/use-inactivity";
 import { InactivityModal } from "@/components/ui/inactivity-modal";
 import { GlobalTopbar } from "@/components/layout/global-topbar";
@@ -16,7 +16,7 @@ import { AdminSessionProvider, useAdminSession } from "@/components/providers/se
  * role's permissions shows a restricted panel (the API 403s regardless).
  */
 function AccessGate({ children }: { children: React.ReactNode }) {
-  const { profile, loading, can } = useAdminSession();
+  const { profile, loading } = useAdminSession();
   const pathname = usePathname();
   const router = useRouter();
 
@@ -32,7 +32,7 @@ function AccessGate({ children }: { children: React.ReactNode }) {
     );
   }
 
-  if (!can(pathPermission(pathname))) {
+  if (!canOpenRoute(pathname, profile)) {
     return (
       <div className="flex flex-1 items-center justify-center p-8">
         <div className="max-w-md rounded-2xl border border-slate-200 bg-white p-8 text-center shadow-sm">
