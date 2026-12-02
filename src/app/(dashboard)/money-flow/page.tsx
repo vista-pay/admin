@@ -21,6 +21,7 @@ import Link from "next/link";
 import { adminApi, ApiError } from "@/lib/api";
 import { formatCurrency } from "@/lib/utils";
 import { AreaTrend } from "@/components/admin/area-trend";
+import { ExportMenu, type ExportRow } from "@/components/admin/export-menu";
 
 type Flow = {
   currency: string;
@@ -153,6 +154,16 @@ export default function MoneyFlowPage() {
   const available = Number(f.totals.available);
   const series = f.series.map((point) => ({ date: point.date, amount: Number(point.amount) }));
   const sourceTotal = f.bySource.reduce((sum, row) => sum + Number(row.amount), 0);
+  const exportRows: ExportRow[] = [
+    { Section: "Summary", Item: "Available to sweep", Date: "", Amount: f.totals.available, Currency: f.currency, Count: "", Status: "", Details: "" },
+    { Section: "Summary", Item: `Earned in ${f.periodDays} days`, Date: "", Amount: f.totals.earnedInPeriod, Currency: f.currency, Count: "", Status: "", Details: "" },
+    { Section: "Summary", Item: "Earned all time", Date: "", Amount: f.totals.earnedAllTime, Currency: f.currency, Count: "", Status: "", Details: "" },
+    { Section: "Summary", Item: "Swept all time", Date: "", Amount: f.totals.sweptAllTime, Currency: f.currency, Count: "", Status: "", Details: "" },
+    ...f.series.map((point) => ({ Section: "Daily fee revenue", Item: "Fee revenue", Date: point.date, Amount: point.amount, Currency: f.currency, Count: "", Status: "", Details: "" })),
+    ...f.bySource.map((row) => ({ Section: "Revenue source", Item: SOURCE_LABELS[row.source] ?? row.source, Date: "", Amount: row.amount, Currency: f.currency, Count: row.count, Status: "", Details: "" })),
+    ...f.custody.providerBalances.map((account) => ({ Section: "Provider balance", Item: account.name, Date: "", Amount: account.balance, Currency: f.currency, Count: "", Status: "", Details: account.accountNumber })),
+    ...sweeps.map((sweep) => ({ Section: "Withdrawal history", Item: sweep.reference, Date: sweep.createdAt, Amount: sweep.amount, Currency: sweep.currencyCode, Count: "", Status: sweep.status, Details: `${sweep.destinationBankName} · ${sweep.destinationAccount} · ${sweep.destinationName}${sweep.failureReason ? ` · ${sweep.failureReason}` : ""}` })),
+  ];
 
   return (
     <div className="min-w-0 flex-1 bg-[#F8FAFC]">
@@ -164,7 +175,8 @@ export default function MoneyFlowPage() {
               What the platform earned, where it is held, and what is payable to Rendi&rsquo;s own account
             </p>
           </div>
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
+            <ExportMenu title="Money flow" filename={`money-flow-${f.periodDays}-days`} rows={exportRows} size="sm" />
             <select
               value={days}
               onChange={(event) => setDays(Number(event.target.value))}
