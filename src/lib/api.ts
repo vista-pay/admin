@@ -238,6 +238,7 @@ export type AccountOfficerInboxEntry = {
 };
 
 export type AccountOfficerInbox = {
+  assignedCommunities: number;
   communitiesWaiting: number;
   total: number;
   items: AccountOfficerInboxEntry[];

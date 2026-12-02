@@ -17,6 +17,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { adminApi, type AccountOfficerInbox, type SupportInbox } from "@/lib/api";
 import { cn } from "@/lib/utils";
+import { useAdminSession } from "@/components/providers/session-provider";
 
 /** Slow enough to be free, often enough that nobody refreshes to check. */
 const POLL_MS = 60_000;
@@ -36,6 +37,7 @@ export function notifyInboxChanged() {
 }
 
 export function HeaderInboxes() {
+  const { profile, can } = useAdminSession();
   const [support, setSupport] = useState<SupportInbox | null>(null);
   const [officer, setOfficer] = useState<AccountOfficerInbox | null>(null);
   const [open, setOpen] = useState<"support" | "officer" | null>(null);
@@ -44,13 +46,15 @@ export function HeaderInboxes() {
   const load = useCallback(async () => {
     // Settled, not all: a console where one desk is unreachable should still
     // show the other's count rather than two empty bells.
+    const supportRequest = can("disputes") ? adminApi.supportInbox() : null;
+    const officerRequest = can("communities") ? adminApi.accountOfficerInbox() : null;
     const [a, b] = await Promise.allSettled([
-      adminApi.supportInbox(),
-      adminApi.accountOfficerInbox(),
+      supportRequest ?? Promise.resolve(null),
+      officerRequest ?? Promise.resolve(null),
     ]);
-    if (a.status === "fulfilled") setSupport(a.value.data as SupportInbox);
-    if (b.status === "fulfilled") setOfficer(b.value.data as AccountOfficerInbox);
-  }, []);
+    if (a.status === "fulfilled") setSupport(a.value ? a.value.data as SupportInbox : null);
+    if (b.status === "fulfilled") setOfficer(b.value ? b.value.data as AccountOfficerInbox : null);
+  }, [can]);
 
   useEffect(() => {
     // Every setState here runs after the fetch settles, not during render.
@@ -96,20 +100,20 @@ export function HeaderInboxes() {
 
   return (
     <div ref={wrapper} className="relative flex items-center gap-2">
-      <InboxButton
-        label="Support and disputes"
-        count={support?.total ?? 0}
-        active={open === "support"}
-        onClick={() => setOpen((current) => (current === "support" ? null : "support"))}
-        icon={<LifeRingGlyph />}
-      />
-      <InboxButton
-        label="Account officer messages"
-        count={officer?.communitiesWaiting ?? 0}
-        active={open === "officer"}
-        onClick={() => setOpen((current) => (current === "officer" ? null : "officer"))}
-        icon={<HeadsetGlyph />}
-      />
+      {can("disputes") && <InboxButton
+          label="Support and disputes"
+          count={support?.total ?? 0}
+          active={open === "support"}
+          onClick={() => setOpen((current) => (current === "support" ? null : "support"))}
+          icon={<LifeRingGlyph />}
+        />}
+      {(profile?.isSuperAdmin || (officer?.assignedCommunities ?? 0) > 0) && <InboxButton
+          label="Account officer messages"
+          count={officer?.communitiesWaiting ?? 0}
+          active={open === "officer"}
+          onClick={() => setOpen((current) => (current === "officer" ? null : "officer"))}
+          icon={<HeadsetGlyph />}
+        />}
 
       {open === "support" && (
         <Panel

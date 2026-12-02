@@ -7,6 +7,7 @@ export type PermissionDescriptor = { key: string; label: string; group: string }
 
 export const PERMISSION_CATALOG: PermissionDescriptor[] = [
   { key: "overview", label: "Command center", group: "Overview" },
+  { key: "approvals", label: "Approvals queue", group: "Overview" },
   { key: "transactions", label: "Transactions", group: "Money & risk" },
   { key: "reconciliation", label: "Settlements & recon", group: "Money & risk" },
   { key: "compliance", label: "Risk & fraud", group: "Money & risk" },
@@ -44,6 +45,7 @@ export const PERMISSION_CATALOG: PermissionDescriptor[] = [
  */
 const TABS_BY_PERMISSION: Record<string, string[]> = {
   overview: ["Command center"],
+  approvals: ["Approvals"],
   transactions: ["Transactions"],
   reconciliation: ["Settlements & recon", "Settlement approvals"],
   compliance: ["Risk & fraud"],
@@ -83,12 +85,6 @@ export function tabsForPermission(permission: { key: string; label: string }): s
 const OPEN_ROUTES = new Set([
   "settings",
   "change-password",
-  // The approvals queue. Deliberately open: eligibility to *decide* a
-  // request is settled per request by the API (the approver must hold the
-  // action's own permission and match the policy's roles), and gating the
-  // whole page on one permission made the super admin the only possible
-  // approver of anything — which collapses maker-checker into one person.
-  "approvals",
 ]);
 
 /**

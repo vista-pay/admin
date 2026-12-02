@@ -36,10 +36,7 @@ type Tile = {
 const TILES: Tile[] = [
   { label: "Find a user", hint: "Profile, wallet, KYC and history", href: "/users", glyph: "◉", permission: "users" },
   { label: "Trace a transaction", hint: "By reference, status or provider", href: "/transactions", glyph: "⇄", permission: "transactions" },
-  // Open to every admin: who may decide a given request is settled per
-  // request by the API, so gating the tile would hide the queue from the very
-  // second approver maker-checker needs.
-  { label: "Approvals queue", hint: "Decisions waiting on a second admin", href: "/approvals", glyph: "✓", permission: null },
+  { label: "Approvals queue", hint: "Decisions waiting on a second admin", href: "/approvals", glyph: "✓", permission: "approvals" },
   { label: "Community dashboard", hint: "Registrations, contributions, Ajo", href: "/community/dashboard", glyph: "♜", permission: "community-oversight" },
   { label: "Member directory", hint: "Search across every community", href: "/community/members", glyph: "⌸", permission: "community-members" },
   { label: "Send announcement", hint: "In-app, email or SMS", href: "/broadcasts", glyph: "◈", permission: null },

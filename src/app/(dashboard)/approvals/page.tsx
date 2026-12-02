@@ -49,17 +49,19 @@ export default function ApprovalsPage() {
   const [editing, setEditing] = useState<ApprovalAction | null>(null);
 
   const load = useCallback(
-    () =>
-      Promise.all([
+    () => {
+      const queue =
         adminApi.approvalRequests(
           tab === "PENDING"
             ? { status: "PENDING", limit: 100 }
             : tab === "MINE"
               ? { mine: true, limit: 100 }
               : { limit: 100 },
-        ),
-        adminApi.approvalCatalogue(),
-      ])
+        );
+      const catalogue = profile?.isSuperAdmin
+        ? adminApi.approvalCatalogue()
+        : Promise.resolve({ data: [] as ApprovalAction[] });
+      return Promise.all([queue, catalogue])
         .then(([queue, catalogue]) => {
           const items = tab === "DECIDED" ? queue.data.items.filter((r) => r.status !== "PENDING") : queue.data.items;
           setRows(items);
@@ -68,8 +70,9 @@ export default function ApprovalsPage() {
           setError("");
         })
         .catch((e: Error) => setError(e.message || "Could not load the approvals queue"))
-        .finally(() => setLoading(false)),
-    [tab],
+        .finally(() => setLoading(false));
+    },
+    [profile?.isSuperAdmin, tab],
   );
 
   useEffect(() => { void load(); }, [load]);
@@ -116,13 +119,13 @@ export default function ApprovalsPage() {
         <div>
           <h1 className="text-2xl font-black tracking-tight">Approvals</h1>
           <p className="mt-1 text-sm text-slate-600">
-            {pendingCount} waiting · {enforcedCount} of {actions.length} console actions currently need a second administrator
+            {pendingCount} waiting{profile?.isSuperAdmin ? ` · ${enforcedCount} of ${actions.length} console actions currently need a second administrator` : ""}
           </p>
         </div>
       </header>
 
       <nav className="mt-4 flex gap-5 overflow-x-auto border-b text-sm">
-        {([["PENDING", `Waiting (${pendingCount})`], ["DECIDED", "Decided"], ["MINE", "Submitted by me"], ["SETTINGS", `What needs approval (${enforcedCount})`]] as Array<[Tab, string]>).map(([value, label]) => (
+        {([["PENDING", `Waiting (${pendingCount})`], ["DECIDED", "Decided"], ["MINE", "Submitted by me"], ...(profile?.isSuperAdmin ? [["SETTINGS", `What needs approval (${enforcedCount})`] as [Tab, string]] : [])] as Array<[Tab, string]>).map(([value, label]) => (
           <button key={value} onClick={() => { setTab(value); setLoading(true); }} className={`whitespace-nowrap border-b-2 py-3 ${tab === value ? "border-blue-600 font-bold text-slate-950" : "border-transparent text-slate-500"}`}>{label}</button>
         ))}
       </nav>

@@ -5,6 +5,7 @@ import Link from "next/link";
 import { adminApi, type DirectoryMember, type MemberProfile } from "@/lib/api";
 import { AdminSelect } from "@/components/ui/admin-select";
 import { useDebounce } from "@/hooks/use-debounce";
+import { ExportMenu } from "@/components/admin/export-menu";
 
 /**
  * The central member directory.
@@ -84,11 +85,13 @@ export default function MemberDirectoryPage() {
 
   return (
     <main className="mx-auto w-full max-w-[1500px] flex-1 p-4 sm:p-6 lg:p-8">
-      <header>
-        <h1 className="text-2xl font-black tracking-tight">Member management</h1>
-        <p className="mt-1 text-sm text-slate-600">
-          {loading ? "Loading…" : `${total.toLocaleString()} memberships`} · search by name, phone, email, Rendi tag or member code
-        </p>
+      <header className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+        <div><h1 className="text-2xl font-black tracking-tight">Member management</h1>
+          <p className="mt-1 text-sm text-slate-600">
+            {loading ? "Loading…" : `${total.toLocaleString()} memberships`} · search by name, phone, email, Rendi tag or member code
+          </p>
+        </div>
+        <ExportMenu title="Community members" filename="community-members" rows={rows.map((row) => ({Member:row.name,Phone:row.user.phone,Community:row.community.name,"Community ID":row.community.publicId,Post:row.isOfficer ? row.title ?? row.role.label ?? pretty(row.role.name) : "Member","Member code":row.memberCode,Status:pretty(row.status),"Community count":row.communityCount}))}/>
       </header>
 
       <div className="mt-5 flex flex-col gap-2 sm:flex-row">
