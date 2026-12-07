@@ -265,6 +265,12 @@ const decidePromotion = async (promotion: Promotion, status: string) => {
                         <dt className="text-xs text-slate-500">Referrals recorded</dt>
                         <dd className="font-bold tabular-nums">{(program._count?.referrals ?? 0).toLocaleString()}</dd>
                       </div>
+                      <div className="rounded-xl bg-blue-50 p-3 text-xs leading-5 text-blue-900">
+                        <strong className="block">How a user joins</strong>
+                        Customers share their personal referral code from the Rendi app. A new user can open
+                        <span className="font-semibold"> rendi.ng/join/&lt;code&gt; </span>
+                        or enter that code in the optional Referral code field during signup.
+                      </div>
                       {program.budget && (
                         <div>
                           <div className="flex items-baseline justify-between gap-4">
