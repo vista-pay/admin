@@ -31,7 +31,7 @@ const NAV: NavGroup[] = [
       // A community with an unapproved destination cannot be paid, so this
       // queue is somebody's money sitting still — it belongs beside the desk
       // that answers for money leaving the platform.
-      { label: "Settlement approvals", href: "/settlement-approvals" },
+      { label: "Payment & settlement approvals", href: "/settlement-approvals" },
     ] },
     { label: "Risk & fraud", href: "/compliance", icon: "♢", badgeKey: "compliance" },
   ] },

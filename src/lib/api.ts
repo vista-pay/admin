@@ -637,7 +637,43 @@ export interface SettlementAccountRow {
   community: { id: string; name: string; publicId: string | null; status: string; email: string; phone: string } | null;
 }
 
+export interface MerchantPaymentApprovalRow {
+  id: string;
+  transactionReference: string;
+  amount: string;
+  feeAmount: string;
+  netAmount: string;
+  currencyCode: string;
+  type: string;
+  status: "PENDING" | "APPROVED" | "REJECTED";
+  createdAt: string;
+  providerReference: string | null;
+  customer: { name: string | null; email: string | null };
+  merchant: { kind: "COMMUNITY" | "BUSINESS"; id: string; name: string; publicId: string | null } | null;
+  paymentLink: { id: string; title: string } | null;
+  reason: string | null;
+  refundRequired: boolean;
+}
+
 export const adminApi = {
+  paymentApprovals: (params: { status?: string; page?: number; limit?: number } = {}) =>
+    apiFetch<{
+      items: MerchantPaymentApprovalRow[];
+      total: number;
+      page: number;
+      limit: number;
+      pending: number;
+    }>(`/admin/payment-approvals?${new URLSearchParams(
+      Object.entries(params).reduce<Record<string, string>>((acc, [key, value]) => {
+        if (value !== undefined) acc[key] = String(value);
+        return acc;
+      }, {}),
+    )}`),
+  decidePaymentApproval: (transactionId: string, approve: boolean, reason: string) =>
+    apiFetch<{ id: string; status: string; transactionReference: string; refundRequired?: boolean }>(
+      `/admin/payment-approvals/${transactionId}`,
+      { method: "PATCH", body: JSON.stringify({ approve, reason }) },
+    ),
   settlementAccounts: (params: { status?: string; page?: number; limit?: number } = {}) =>
     apiFetch<{
       items: SettlementAccountRow[];

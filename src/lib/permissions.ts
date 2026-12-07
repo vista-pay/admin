@@ -47,7 +47,7 @@ const TABS_BY_PERMISSION: Record<string, string[]> = {
   overview: ["Command center"],
   approvals: ["Approvals"],
   transactions: ["Transactions"],
-  reconciliation: ["Settlements & recon", "Settlement approvals"],
+  reconciliation: ["Settlements & recon", "Payment & settlement approvals"],
   compliance: ["Risk & fraud"],
   adjustments: ["Financial adjustments (action)"],
   users: ["Users", "Businesses"],
@@ -123,7 +123,7 @@ const ROUTE_ALIASES: Record<string, string> = {
   limits: "limits",
   providers: "system-health",
   reports: "overview",
-  // Where a community's money may leave Rendi. The settlements desk's work,
+  // Where merchant collections are released and community money may leave Rendi. The settlements desk's work,
   // so it borrows their permission rather than inventing a key nobody has
   // been granted — an unassignable permission is a queue nobody clears.
   "settlement-approvals": "reconciliation",
