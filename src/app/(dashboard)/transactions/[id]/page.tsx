@@ -105,12 +105,14 @@ export default function TransactionDetailPage() {
   const entries = txn.ledgerEntries ?? [];
   const pendingRequest = txn.reversalRequests?.find((request) => request.status === "PENDING");
   const providerName = txn.billPayment ? "Flutterwave" : txn.paymentProvider?.name ?? "Internal";
+  const promotional = txn.type === "REFERRAL_REWARD" || txn.metadata?.balanceType === "PROMOTIONAL";
   const canReverse = can("adjustments");
 
   return <div className="fixed inset-0 z-[70] bg-slate-950/45" onMouseDown={(event) => { if (event.target === event.currentTarget) router.back(); }}>
     <aside className="ml-auto h-full w-full max-w-[560px] overflow-y-auto bg-white p-5 shadow-2xl sm:p-7" role="dialog" aria-modal="true" aria-label="Transaction details">
       <div className="flex items-start justify-between"><div><h1 className="text-xl font-extrabold">{txn.transactionReference}</h1><p className="mt-1 text-xs text-slate-600">{pretty(txn.type)} · {providerName}</p></div><button onClick={() => router.back()} aria-label="Close transaction" className="flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 text-xl">×</button></div>
       <div className="mt-5 flex flex-wrap items-center gap-3"><p className="text-[28px] font-extrabold tracking-tight">{formatCurrency(txn.amount, txn.currencyCode)}</p><Status value={txn.status} suffix={pending ? `${ageMinutes} min` : undefined} /></div>
+      {promotional && <div className="mt-4 rounded-2xl border border-violet-200 bg-violet-50 p-4 text-xs leading-5 text-violet-950"><p className="font-extrabold">Promotional credit</p><p className="mt-1">This referral reward is recorded separately from the customer’s cash balance and cannot be withdrawn or transferred.</p></div>}
 
       {notice && <div className="mt-5 rounded-xl border border-blue-200 bg-blue-50 p-3 text-xs font-semibold leading-5 text-blue-900">{notice}</div>}
       {pending && ageMinutes > 30 ? <div className="mt-5 rounded-2xl bg-amber-50 p-4 text-xs font-semibold leading-5 text-amber-950">⚠ &nbsp;No final provider response after {ageMinutes} minutes. Requery before any reversal—never reverse a transaction that may have succeeded.</div> : txn.failureReason ? <div className="mt-5 rounded-2xl bg-red-50 p-4 text-xs font-semibold leading-5 text-red-800">{txn.failureReason}</div> : null}

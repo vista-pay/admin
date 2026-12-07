@@ -9,7 +9,7 @@ import { API_BASE } from "@/lib/constants";
 
 type Transaction = { id:string; transactionReference:string; type:string; amount:string; feeAmount:string; currencyCode:string; status:string; createdAt:string; paymentProvider?:{name:string;code:string}|null };
 type KycDocument = { id:string; type:string; fileUrl:string; status:string; verifiedAt?:string; createdAt:string };
-type WalletAccount = { id:string; currencyCode:string; availableBalance:string; pendingBalance:string; heldBalance:string; isActive:boolean; vanAccountNumber?:string; vanBankName?:string; vanAccountName?:string; updatedAt:string; ledgerAccount?:{accountNumber:string;balance:string}|null };
+type WalletAccount = { id:string; currencyCode:string; availableBalance:string; pendingBalance:string; heldBalance:string; promotionalBalance?:string; isActive:boolean; vanAccountNumber?:string; vanBankName?:string; vanAccountName?:string; updatedAt:string; ledgerAccount?:{accountNumber:string;balance:string}|null };
 type Limit = { id:string; transactionType:string; currencyCode:string; customSingleLimit?:string; customDailyLimit?:string; singleTransactionLimit?:string; dailyLimit?:string; weeklyLimit?:string; monthlyLimit?:string };
 type Beneficiary = { id:string; name:string; accountNumber:string; bankName:string; currencyCode:string; isActive:boolean; updatedAt:string };
 type Favorite = { id:string; displayName:string; type:string; identifier:string; bankName?:string; accountNumber?:string; updatedAt:string };
@@ -142,6 +142,7 @@ function WalletTab({data,onOpenTransactions}:{data:Detail;onOpenTransactions:()=
       <Metric label="Wallet status" value={walletStatus} tone={walletStatus==="ACTIVE"?"green":"amber"}/>
       <Metric label="NGN available" value={formatCurrency(ngn?.availableBalance??0,"NGN")}/>
       <Metric label="NGN on hold" value={formatCurrency(ngn?.heldBalance??0,"NGN")} tone={Number(ngn?.heldBalance??0)>0?"amber":undefined}/>
+      <Metric label="NGN promotional" value={formatCurrency(ngn?.promotionalBalance??0,"NGN")} tone="purple"/>
     </div>
     <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white px-4 py-3 shadow-sm shadow-slate-200/40">
       <p className="text-xs text-slate-500">NGN wallet{funded.length?" · holding a balance":" · no balance held"}{data.wallet?.accountType?` · ${data.wallet.accountType.toLowerCase()} account`:""}</p>
@@ -162,6 +163,7 @@ function WalletTab({data,onOpenTransactions}:{data:Detail;onOpenTransactions:()=
         </div>
         <div className="grid grid-cols-2 gap-4 border-b border-slate-100 p-5">
           <Info label="On hold" value={formatCurrency(a.heldBalance,a.currencyCode)}/>
+          <Info label="Promotional (non-withdrawable)" value={formatCurrency(a.promotionalBalance??0,a.currencyCode)}/>
           <Info label="Ledger balance" value={a.ledgerAccount?formatCurrency(a.ledgerAccount.balance,a.currencyCode):"No ledger account"}/>
           {pending&&<Info label="Pending" value={formatCurrency(a.pendingBalance,a.currencyCode)}/>}
           <div className={pending?"":"col-span-2"}><Info label="Ledger account" value={a.ledgerAccount?.accountNumber??"—"}/></div>
@@ -191,7 +193,7 @@ function RiskTab({alerts,cases}:{alerts:Alert[];cases:ComplianceCase[]}){return 
 function AuditTab({rows}:{rows:Audit[]}){return <Card title="User audit trail">{rows.length?<div className="relative space-y-0 before:absolute before:bottom-3 before:left-[7px] before:top-3 before:w-px before:bg-slate-200">{rows.map(r=><div key={r.id} className="relative flex gap-4 py-3"><span className="mt-1.5 h-3.5 w-3.5 shrink-0 rounded-full border-2 border-white bg-blue-600 ring-1 ring-blue-200"/><div className="min-w-0 flex-1"><div className="flex flex-col justify-between gap-1 sm:flex-row"><p className="text-sm font-semibold">{r.action.replaceAll("_"," ")}</p><p className="text-xs text-slate-400">{formatDate(r.createdAt)}</p></div><p className="mt-1 text-xs text-slate-500">{r.actorType} · {r.entityType} · {r.ipAddress??"No IP recorded"}</p></div></div>)}</div>:<Empty compact title="No audit events" text="No audit events are directly associated with this user."/>}</Card>}
 
 function Card({title,children}:{title:string;children:React.ReactNode}){return <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm shadow-slate-200/40 sm:p-5"><h2 className="mb-4 text-sm font-bold text-slate-950">{title}</h2>{children}</section>}
-function Metric({label,value,tone}:{label:string;value:string;tone?:"green"|"amber"|"red"}){const color=tone==="green"?"text-emerald-700":tone==="amber"?"text-amber-700":tone==="red"?"text-red-700":"text-slate-950";return <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm shadow-slate-200/40"><p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">{label}</p><p className={`mt-2 text-xl font-bold ${color}`}>{value}</p></div>}
+function Metric({label,value,tone}:{label:string;value:string;tone?:"green"|"amber"|"red"|"purple"}){const color=tone==="green"?"text-emerald-700":tone==="amber"?"text-amber-700":tone==="red"?"text-red-700":tone==="purple"?"text-violet-700":"text-slate-950";return <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm shadow-slate-200/40"><p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">{label}</p><p className={`mt-2 text-xl font-bold ${color}`}>{value}</p></div>}
 function InfoGrid({items}:{items:Array<[string,string]>}){return <div className="grid gap-x-6 gap-y-4 sm:grid-cols-2">{items.map(([label,value])=><Info key={label} label={label} value={value}/>)}</div>}
 function Info({label,value}:{label:string;value:string}){return <div><p className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">{label}</p><p className="mt-1 break-words text-sm font-medium text-slate-800">{value}</p></div>}
 function Check({label,done}:{label:string;done:boolean}){return <div className="flex items-center justify-between gap-3 rounded-lg bg-slate-50 px-3 py-2"><span className="text-sm text-slate-700">{label}</span><span className={`text-xs font-bold ${done?"text-emerald-700":"text-slate-400"}`}>{done?"Complete":"Not recorded"}</span></div>}
