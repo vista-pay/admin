@@ -46,7 +46,7 @@ export const PERMISSION_CATALOG: PermissionDescriptor[] = [
 const TABS_BY_PERMISSION: Record<string, string[]> = {
   overview: ["Command center"],
   approvals: ["Approvals"],
-  transactions: ["Transactions"],
+  transactions: ["Transactions", "Bill payments"],
   reconciliation: ["Settlements & recon", "Payment & settlement approvals"],
   compliance: ["Risk & fraud"],
   adjustments: ["Financial adjustments (action)"],
@@ -98,7 +98,10 @@ const SUPER_ADMIN_ROUTES = new Set(["broadcasts", "roles"]);
 
 /** Pages without their own sidebar tab borrow the permission of their area. */
 const ROUTE_ALIASES: Record<string, string> = {
- businesses: "users",
+  businesses: "users",
+  // Bill payments are part of the money-movement desk and reuse the
+  // transactions permission rather than inventing an unassignable key.
+  bills: "transactions",
  // Platform earnings: the API gates /admin/platform-revenue with `fees`.
  "money-flow": "fees",
 // Support desk API requires `disputes` (support admin controller).

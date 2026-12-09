@@ -26,6 +26,7 @@ const NAV: NavGroup[] = [
   ] },
   { label: "Money & risk", items: [
     { label: "Transactions", href: "/transactions", icon: "▤" },
+    { label: "Bill payments", href: "/bills", icon: "▦" },
     { label: "Settlements & recon", href: "/reconciliation", icon: "⛓", badgeKey: "reconciliation", children: [
       { label: "Settlements & recon", href: "/reconciliation", badgeKey: "reconciliation" },
       // A community with an unapproved destination cannot be paid, so this

@@ -795,6 +795,8 @@ export const adminApi = {
     apiFetch<unknown>(`/admin/users/${id}/unfreeze`, { method: "POST", body: JSON.stringify({ reason }) }),
   transactions: (params: Record<string, string | number | boolean | undefined>) =>
     apiFetch<unknown>("/admin/transactions", { params }),
+  billPayments: (params: Record<string, string | number | boolean | undefined>) =>
+    apiFetch<unknown>("/admin/bills", { params }),
   providers: () => apiFetch<unknown>("/admin/providers"),
   corridors: () => apiFetch<unknown>("/admin/corridors"),
   auditLogs: (params: { page?: number; limit?: number }) =>
