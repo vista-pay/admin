@@ -744,6 +744,9 @@ export const adminApi = {
   /** Where platform earnings are, and what is available to sweep. */
   revenueFlow: (days = 30, currency = "NGN") =>
     apiFetch<unknown>("/admin/platform-revenue/flow", { params: { days, currency } }),
+  /** Money in from bills: markup revenue and gross collected, by product/biller. */
+  revenueBills: (days = 30, currency = "NGN") =>
+    apiFetch<unknown>("/admin/platform-revenue/bills", { params: { days, currency } }),
   revenueSweeps: (page = 1, limit = 20) =>
     apiFetch<unknown>("/admin/platform-revenue/sweeps", { params: { page, limit } }),
   /**
@@ -797,6 +800,38 @@ export const adminApi = {
     apiFetch<unknown>("/admin/transactions", { params }),
   billPayments: (params: Record<string, string | number | boolean | undefined>) =>
     apiFetch<unknown>("/admin/bills", { params }),
+  /** Markup and cashback rules for bill products (item > biller > category). */
+  billPricingRules: (
+    params: Record<string, string | number | boolean | undefined> = {},
+  ) => apiFetch<unknown>("/platform/bills/pricing", { params }),
+  upsertBillPricingRule: (body: Record<string, unknown>) =>
+    apiFetch<unknown>("/platform/bills/pricing", {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+  deleteBillPricingRule: (id: string, reason?: string) =>
+    apiFetch<unknown>(`/platform/bills/pricing/${id}`, {
+      method: "DELETE",
+      body: JSON.stringify(reason ? { reason } : {}),
+    }),
+  previewBillPricing: (body: {
+    category?: string;
+    billerCode?: string;
+    itemCode?: string;
+    amount: string;
+    currencyCode?: string;
+    /** Price this unsaved draft for its kind instead of the stored rule. */
+    kind?: string;
+    feeType?: string;
+    flatAmount?: string;
+    percentageRate?: string;
+    minAmount?: string;
+    maxAmount?: string;
+  }) =>
+    apiFetch<unknown>("/platform/bills/pricing/preview", {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
   providers: () => apiFetch<unknown>("/admin/providers"),
   corridors: () => apiFetch<unknown>("/admin/corridors"),
   auditLogs: (params: { page?: number; limit?: number }) =>

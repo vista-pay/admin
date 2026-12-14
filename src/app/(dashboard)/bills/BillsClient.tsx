@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { adminApi } from "@/lib/api";
 import { useDebounce } from "@/hooks/use-debounce";
+import { useAdminSession } from "@/components/providers/session-provider";
 import { formatCurrency, formatDate } from "@/lib/utils";
 
 type BillRow = {
@@ -70,6 +71,7 @@ const STATUS_OPTIONS: Array<[string, string]> = [
 ];
 
 export default function BillsClient() {
+  const { can } = useAdminSession();
   const [search, setSearch] = useState("");
   const deferred = useDebounce(search, 350);
   const [category, setCategory] = useState("");
@@ -83,17 +85,19 @@ export default function BillsClient() {
   const [error, setError] = useState("");
 
   useEffect(() => {
-    setLoading(true);
-    const params: Record<string, string | number | undefined> = {
-      page,
-      limit: 25,
-      category: category || undefined,
-      status: status || undefined,
-      search: deferred || undefined,
-    };
-    adminApi
-      .billPayments(params)
-      .then((r) => {
+    let cancelled = false;
+    void (async () => {
+      setLoading(true);
+      const params: Record<string, string | number | undefined> = {
+        page,
+        limit: 25,
+        category: category || undefined,
+        status: status || undefined,
+        search: deferred || undefined,
+      };
+      try {
+        const r = await adminApi.billPayments(params);
+        if (cancelled) return;
         const payload = r.data as {
           items?: BillRow[];
           total?: number;
@@ -105,9 +109,15 @@ export default function BillsClient() {
         setTotalPages(payload.totalPages ?? 1);
         setSummary(payload.summary ?? null);
         setError("");
-      })
-      .catch((e: Error) => setError(e.message))
-      .finally(() => setLoading(false));
+      } catch (e) {
+        if (!cancelled) setError((e as Error).message);
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
   }, [page, category, status, deferred]);
 
   const metrics: Array<[string, string, string]> = [
@@ -122,11 +132,29 @@ export default function BillsClient() {
   return (
     <div className="min-w-0 flex-1 bg-[#F7F9FC]">
       <main className="mx-auto max-w-[1240px] space-y-5 p-4 sm:p-6 lg:p-8">
-        <div>
-          <h1 className="text-[25px] font-extrabold tracking-tight">Bill payments</h1>
-          <p className="mt-1 text-xs text-slate-600">
-            Every airtime, data, electricity, TV, betting and exam-pin purchase across all users.
-          </p>
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+          <div>
+            <h1 className="text-[25px] font-extrabold tracking-tight">Bill payments</h1>
+            <p className="mt-1 text-xs text-slate-600">
+              Every airtime, data, electricity, TV, betting and exam-pin purchase across all users.
+            </p>
+          </div>
+          {can("fees") && (
+            <div className="flex shrink-0 flex-wrap gap-2">
+              <Link
+                href="/money-flow/bills"
+                className="inline-flex h-10 items-center justify-center rounded-xl border border-slate-200 bg-white px-4 text-sm font-bold text-slate-700 transition hover:bg-slate-50"
+              >
+                Money in from bills
+              </Link>
+              <Link
+                href="/fees/bills"
+                className="inline-flex h-10 items-center justify-center rounded-xl bg-blue-600 px-4 text-sm font-bold text-white shadow-sm transition hover:bg-blue-700"
+              >
+                Bill pricing
+              </Link>
+            </div>
+          )}
         </div>
 
         <section className="grid grid-cols-2 gap-x-6 gap-y-4 rounded-2xl border border-slate-200 bg-white p-4 sm:grid-cols-3 xl:grid-cols-6">

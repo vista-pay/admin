@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import { apiFetch } from "@/lib/api";
 import { useAdminSession } from "@/components/providers/session-provider";
 import { AdminSelect } from "@/components/ui/admin-select";
@@ -409,6 +410,12 @@ export default function FeesPage() {
         </div>
         {/* Full-width and stacked on a phone, inline from `sm` up. */}
         <div className="grid grid-cols-2 gap-2 sm:flex sm:shrink-0">
+          <Link
+            href="/fees/bills"
+            className="flex h-11 items-center justify-center rounded-xl border border-slate-200 bg-white px-4 text-sm font-bold text-slate-700 transition hover:bg-slate-50"
+          >
+            Bill pricing
+          </Link>
           <button
             onClick={() => setHistory(true)}
             className="h-11 rounded-xl border border-slate-200 bg-white px-4 text-sm font-bold text-slate-700 transition hover:bg-slate-50"

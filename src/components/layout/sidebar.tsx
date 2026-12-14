@@ -84,7 +84,9 @@ const NAV: NavGroup[] = [
     { label: "Content & offers", href: "/content", icon: "▧" },
   ] },
   { label: "Platform", items: [
-    { label: "Pricing & fees", href: "/fees", icon: "▣" },
+    { label: "Pricing & fees", href: "/fees", icon: "▣", children: [
+      { label: "Bill markups & cashback", href: "/fees/bills" },
+    ] },
     { label: "Feature flags", href: "/feature-flags", icon: "☷" },
     { label: "Platform updates", href: "/broadcasts", icon: "✉" },
     { label: "Roles & access", href: "/roles", icon: "▢" },

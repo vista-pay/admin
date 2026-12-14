@@ -21,6 +21,7 @@ import Link from "next/link";
 import { adminApi, ApiError } from "@/lib/api";
 import { formatCurrency } from "@/lib/utils";
 import { AreaTrend } from "@/components/admin/area-trend";
+import { MoneyFlowTabs } from "@/components/admin/money-flow-tabs";
 import { ExportMenu, type ExportRow } from "@/components/admin/export-menu";
 
 type Flow = {
@@ -174,6 +175,7 @@ export default function MoneyFlowPage() {
             <p className="mt-1 text-xs text-[#64748B]">
               What the platform earned, where it is held, and what is payable to Rendi&rsquo;s own account
             </p>
+            <MoneyFlowTabs active="transactions" />
           </div>
           <div className="flex flex-wrap gap-2">
             <ExportMenu title="Money flow" filename={`money-flow-${f.periodDays}-days`} rows={exportRows} size="sm" />
